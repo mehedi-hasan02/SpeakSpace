@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions.errors import (
     AuthenticationError,
+    BusinessRuleError,
     ConflictError,
     PermissionDeniedError,
 )
@@ -16,7 +17,12 @@ from app.core.security import (
 )
 from app.modules.users.models import User
 from app.modules.users.repositories import UserRepository
-from app.modules.users.schemas import TokenResponse, UserCreate
+from app.modules.users.schemas import (
+    PasswordChange,
+    ProfileUpdate,
+    TokenResponse,
+    UserCreate,
+)
 
 EMAIL_TAKEN_MESSAGE = "An account with this email already exists."
 TOKEN_INVALID_MESSAGE = "Invalid or expired token."
@@ -57,6 +63,25 @@ class UserService:
     async def end_all_sessions(self, user: User) -> None:
         user.token_version += 1
         await self.repo.save(user)
+
+    async def update_profile(self, user: User, data: ProfileUpdate) -> User:
+        for field, value in data.model_dump(exclude_unset=True).items():
+            setattr(user, field, value)
+        return await self.repo.save(user)
+
+    async def change_password(self, user: User, data: PasswordChange) -> TokenResponse:
+        is_current = await asyncio.to_thread(
+            verify_password, data.current_password, user.hashed_password
+        )
+        if not is_current:
+            raise BusinessRuleError(
+                "The current password is incorrect.", code="WRONG_CURRENT_PASSWORD"
+            )
+
+        user.hashed_password = await asyncio.to_thread(hash_password, data.new_password)
+        user.token_version += 1
+        await self.repo.save(user)
+        return self.issue_token(user)
 
     async def get_user_from_token(self, token: str | None) -> User:
         if not token:
