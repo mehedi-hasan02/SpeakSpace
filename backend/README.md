@@ -22,17 +22,48 @@ speaking.
 backend/
 ├── app/
 │   ├── main.py              FastAPI app
-│   ├── core/                settings and error handling
+│   ├── core/                settings, security, errors, shared validators
 │   ├── db/                  engine, sessions, base model
-│   └── api/v1/              versioned router and health check
+│   ├── api/v1/              versioned router and health check
+│   └── modules/
+│       ├── users/           accounts, login, profile and learning preferences
+│       ├── communities/     communities and ready-made templates
+│       └── members/         AI members of a community (personality, role, voice)
 ├── alembic/                 database migrations
 ├── tests/
 └── Dockerfile               dev and production targets
 ```
 
-Feature code will live in `app/modules/<feature>/` with `models`, `schemas`, `repositories`,
-`services`, `dependencies` and `controllers` files. Controllers call services, services hold the
-rules, and repositories are the only layer that queries the database.
+Each module has `models`, `schemas`, `repositories`, `services`, `dependencies` and `controllers`
+files. Controllers call services, services hold the rules, and repositories are the only layer
+that queries the database.
+
+Every community and member lookup includes the owner's id, so a user can never read or change
+another user's data. Asking for someone else's community returns 404, the same as one that does
+not exist.
+
+## API
+
+All routes are under `/api/v1`. Interactive docs: http://localhost:8001/docs
+
+| Method and path                              | Purpose                                       |
+| -------------------------------------------- | --------------------------------------------- |
+| `POST /auth/register`                        | Create an account                             |
+| `POST /auth/login`                           | Get an access token (form: username, password) |
+| `POST /auth/logout`                          | End every login of this user                  |
+| `GET /auth/me`                               | Current user                                  |
+| `PATCH /users/me`                            | Update name, English level, goal, language    |
+| `POST /users/me/password`                    | Change password; returns a new token          |
+| `GET /community-templates`                   | Ready-made communities (TechTalk and others)  |
+| `GET, POST /communities`                     | List or create my communities                 |
+| `POST /communities/from-template`            | Create a community and its members from a template |
+| `GET, PATCH, DELETE /communities/{id}`       | One community, with its members               |
+| `GET, POST /communities/{id}/members`        | List or add AI members (2 or 3 per community) |
+| `GET, PATCH, DELETE /members/{id}`           | One AI member                                 |
+| `GET /voices`                                | Voices an AI member can use                   |
+
+Logging out or changing the password increases the user's token version, which makes every older
+token invalid.
 
 ## Running with Docker
 
@@ -66,7 +97,8 @@ The API waits for `migrate` to finish, so the database is always up to date when
 
 ## Common commands
 
-Run these from the repository root while the stack is up.
+Run these from the repository root while the stack is up. Tests use a separate
+`speakspace_test` database that is rebuilt on every run, so they never touch your data.
 
 ```bash
 docker compose exec api pytest
@@ -80,7 +112,10 @@ Create a migration after changing a model:
 ```bash
 docker compose exec api alembic revision --autogenerate -m "create users table"
 docker compose exec api alembic upgrade head
+docker compose exec api alembic check
 ```
+
+`alembic check` fails if a model changed without a migration.
 
 New migration files are formatted with Ruff, and Alembic's generated comment lines are removed
 automatically.
@@ -94,6 +129,8 @@ file; see `.env.example` for the full list.
 | -------------------- | --------------------------------------------------------- |
 | `APP_ENV`            | `development`, `test` or `production`                     |
 | `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Database credentials                       |
+| `JWT_SECRET_KEY`     | Key for signing access tokens, at least 32 characters     |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | How long a login lasts                           |
 | `DB_HOST_PORT`       | Port for connecting to Postgres from your machine         |
 | `API_HOST_PORT`      | Port for the API on your machine                          |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Keys the LiveKit server accepts        |
