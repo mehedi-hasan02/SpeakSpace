@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     DB_USER: str = "speakspace"
     DB_PASSWORD: SecretStr
     DB_NAME: str = "speakspace"
+
+    JWT_SECRET_KEY: SecretStr = Field(min_length=32)
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=1440, gt=0)
 
     @property
     def DATABASE_URL(self) -> URL:
