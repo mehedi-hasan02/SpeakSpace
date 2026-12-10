@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.health import router as health_router
+from app.modules.communities.controllers import router as communities_router
 from app.modules.users.controllers import auth_router, users_router
 
 api_router = APIRouter(prefix="/api/v1")
@@ -8,3 +9,4 @@ api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(users_router)
+api_router.include_router(communities_router)
