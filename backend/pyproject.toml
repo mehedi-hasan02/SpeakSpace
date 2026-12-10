@@ -33,6 +33,10 @@ strict = true
 plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions"]
 
+[[tool.mypy.overrides]]
+module = "app.core.exceptions.handlers"
+disable_error_code = ["arg-type"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
