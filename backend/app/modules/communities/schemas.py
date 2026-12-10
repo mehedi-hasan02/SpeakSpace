@@ -13,6 +13,7 @@ from app.modules.communities.models import (
     CommunityType,
     ConversationStyle,
 )
+from app.modules.members.models import Voice
 from app.modules.members.schemas import MemberResponse
 
 MAX_TOPICS = 10
@@ -79,3 +80,34 @@ class CommunityResponse(BaseModel):
     members: list[MemberResponse]
     created_at: datetime
     updated_at: datetime
+
+
+class CommunityFromTemplate(BaseModel):
+    template_key: str = Field(min_length=1, max_length=50)
+    name: str | None = Field(default=None, max_length=100)
+
+    _clean_name = field_validator("name")(optional_text)
+
+
+class MemberTemplateResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    role: str
+    personality: str
+    speaking_style: str
+    voice: Voice
+
+
+class CommunityTemplateResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    name: str
+    description: str
+    community_type: CommunityType
+    topics: list[str]
+    english_level: EnglishLevel
+    conversation_style: ConversationStyle
+    session_minutes: int
+    members: list[MemberTemplateResponse]
