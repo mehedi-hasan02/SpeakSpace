@@ -1,29 +1,6 @@
-from typing import Any
-
 from httpx import AsyncClient
 
-from tests.helpers import sign_up
-
-TECH_COMPANY: dict[str, Any] = {
-    "name": "Nimbus Labs",
-    "description": "A small software company building cloud tools.",
-    "community_type": "company",
-    "topics": ["Software architecture", "AI", " ai ", ""],
-    "english_level": "intermediate",
-    "conversation_style": "professional",
-    "session_minutes": 10,
-}
-
-
-async def create_community(
-    client: AsyncClient, headers: dict[str, str], **changes: Any
-) -> dict[str, Any]:
-    response = await client.post(
-        "/api/v1/communities", headers=headers, json={**TECH_COMPANY, **changes}
-    )
-    assert response.status_code == 201, response.text
-    body: dict[str, Any] = response.json()
-    return body
+from tests.helpers import TECH_COMPANY, create_community, sign_up
 
 
 async def test_create_community_cleans_topics(client: AsyncClient) -> None:

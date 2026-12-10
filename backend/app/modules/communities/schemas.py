@@ -13,6 +13,7 @@ from app.modules.communities.models import (
     CommunityType,
     ConversationStyle,
 )
+from app.modules.members.schemas import MemberResponse
 
 MAX_TOPICS = 10
 
@@ -75,5 +76,6 @@ class CommunityResponse(BaseModel):
     english_level: EnglishLevel
     conversation_style: ConversationStyle
     session_minutes: int
+    members: list[MemberResponse]
     created_at: datetime
     updated_at: datetime

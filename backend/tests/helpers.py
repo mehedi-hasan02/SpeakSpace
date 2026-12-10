@@ -1,3 +1,5 @@
+from typing import Any
+
 from httpx import AsyncClient
 
 DEFAULT_PASSWORD = "speak-english-daily"
@@ -35,3 +37,25 @@ async def sign_up(
 ) -> dict[str, str]:
     await register(client, email=email)
     return await login(client, email=email)
+
+
+TECH_COMPANY: dict[str, Any] = {
+    "name": "Nimbus Labs",
+    "description": "A small software company building cloud tools.",
+    "community_type": "company",
+    "topics": ["Software architecture", "AI", " ai ", ""],
+    "english_level": "intermediate",
+    "conversation_style": "professional",
+    "session_minutes": 10,
+}
+
+
+async def create_community(
+    client: AsyncClient, headers: dict[str, str], **changes: Any
+) -> dict[str, Any]:
+    response = await client.post(
+        "/api/v1/communities", headers=headers, json={**TECH_COMPANY, **changes}
+    )
+    assert response.status_code == 201, response.text
+    body: dict[str, Any] = response.json()
+    return body

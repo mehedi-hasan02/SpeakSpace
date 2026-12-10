@@ -63,6 +63,7 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
         try:
             yield db_session
             await db_session.commit()
+            db_session.expunge_all()
         except Exception:
             await db_session.rollback()
             raise

@@ -1,13 +1,17 @@
 import uuid
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.enums import EnglishLevel
 from app.db.base import Base, TimeStampMixin, UUIDPrimaryKeyMixin
 from app.db.types import string_enum
+
+if TYPE_CHECKING:
+    from app.modules.members.models import CommunityMember
 
 MIN_SESSION_MINUTES = 5
 MAX_SESSION_MINUTES = 30
@@ -55,4 +59,10 @@ class Community(UUIDPrimaryKeyMixin, TimeStampMixin, Base):
     )
     session_minutes: Mapped[int] = mapped_column(
         Integer, default=10, server_default="10"
+    )
+    members: Mapped[list["CommunityMember"]] = relationship(
+        lazy="selectin",
+        order_by="CommunityMember.created_at",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
