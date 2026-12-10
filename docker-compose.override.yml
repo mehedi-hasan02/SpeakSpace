@@ -1,0 +1,18 @@
+x-backend-dev: &backend-dev
+  build:
+    context: ./backend
+    target: dev
+  image: speakspace-backend-dev
+  volumes:
+    - ./backend/app:/app/app
+    - ./backend/alembic:/app/alembic
+    - ./backend/alembic.ini:/app/alembic.ini
+    - ./backend/pyproject.toml:/app/pyproject.toml
+
+services:
+  migrate:
+    <<: *backend-dev
+
+  api:
+    <<: *backend-dev
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
