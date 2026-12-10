@@ -65,7 +65,7 @@ class UserService:
         await self.repo.save(user)
 
     async def update_profile(self, user: User, data: ProfileUpdate) -> User:
-        for field, value in data.model_dump(exclude_unset=True).items():
+        for field, value in data.changes().items():
             setattr(user, field, value)
         return await self.repo.save(user)
 

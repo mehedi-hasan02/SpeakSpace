@@ -28,7 +28,7 @@ class CommunityService:
         self, community_id: uuid.UUID, data: CommunityUpdate, owner: User
     ) -> Community:
         community = await self.get(community_id, owner)
-        for field, value in data.model_dump(exclude_unset=True).items():
+        for field, value in data.changes().items():
             setattr(community, field, value)
         return await self.repo.save(community)
 

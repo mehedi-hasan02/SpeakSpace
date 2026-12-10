@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import ClassVar, Self
 
 from pydantic import (
     BaseModel,
@@ -11,14 +12,9 @@ from pydantic import (
 )
 
 from app.core.enums import EnglishLevel
+from app.core.schemas import PartialUpdate
+from app.core.validators import optional_required_text, optional_text, required_text
 from app.modules.users.models import LearningGoal
-
-
-def strip_required_text(value: str) -> str:
-    value = value.strip()
-    if not value:
-        raise ValueError("must not be empty")
-    return value
 
 
 class UserCreate(BaseModel):
@@ -31,7 +27,7 @@ class UserCreate(BaseModel):
     def lowercase_email(cls, value: str) -> str:
         return value.lower()
 
-    _strip_full_name = field_validator("full_name")(strip_required_text)
+    _clean_full_name = field_validator("full_name")(required_text)
 
 
 class UserResponse(BaseModel):
@@ -52,28 +48,16 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
-class ProfileUpdate(BaseModel):
+class ProfileUpdate(PartialUpdate):
+    nullable_fields: ClassVar[frozenset[str]] = frozenset({"native_language"})
+
     full_name: str | None = Field(default=None, min_length=1, max_length=100)
     english_level: EnglishLevel | None = None
     learning_goal: LearningGoal | None = None
     native_language: str | None = Field(default=None, max_length=50)
 
-    @field_validator("full_name")
-    @classmethod
-    def strip_full_name(cls, value: str | None) -> str | None:
-        return None if value is None else strip_required_text(value)
-
-    @field_validator("native_language")
-    @classmethod
-    def blank_language_means_none(cls, value: str | None) -> str | None:
-        return (value or "").strip() or None
-
-    @model_validator(mode="after")
-    def required_fields_not_null(self) -> "ProfileUpdate":
-        for name in ("full_name", "english_level", "learning_goal"):
-            if name in self.model_fields_set and getattr(self, name) is None:
-                raise ValueError(f"{name} cannot be null")
-        return self
+    _clean_full_name = field_validator("full_name")(optional_required_text)
+    _clean_native_language = field_validator("native_language")(optional_text)
 
 
 class PasswordChange(BaseModel):
@@ -81,7 +65,7 @@ class PasswordChange(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
     @model_validator(mode="after")
-    def new_password_differs(self) -> "PasswordChange":
+    def new_password_differs(self) -> Self:
         if self.new_password == self.current_password:
             raise ValueError("new password must be different from the current one")
         return self
