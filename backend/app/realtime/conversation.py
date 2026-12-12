@@ -55,6 +55,23 @@ def spoken_text(handle: SpeechHandle) -> str | None:
     return None
 
 
+def heard_line(
+    text: str,
+    playout_started_at: float | None,
+    playout_stopped_at: float,
+    interrupted: bool,
+) -> SpokenLine | None:
+    text = text.strip()
+    if not text or playout_started_at is None:
+        return None
+    return SpokenLine(
+        text=text,
+        started_at=playout_started_at,
+        stopped_at=max(playout_started_at, playout_stopped_at),
+        interrupted=interrupted,
+    )
+
+
 async def collect_text(
     stream: AsyncIterator[str], parts: list[str]
 ) -> AsyncIterator[str]:
@@ -216,19 +233,14 @@ class Conversation:
         stream = self.llm.stream(
             member_prompt.system, member_prompt.prompt, member_prompt.max_tokens
         )
-        requested_at = time.time()
         handle = self.session.say(collect_text(stream, parts))
         await handle
         if handle.exception() is not None:
             logger.warning("%s could not speak: %s", member.name, handle.exception())
-        text = (spoken_text(handle) or "".join(parts)).strip()
-        if not text:
-            return None
-        started_at = self.playout_started_at or requested_at
-        return SpokenLine(
-            text=text,
-            started_at=started_at,
-            stopped_at=max(started_at, self.playout_stopped_at or time.time()),
+        return heard_line(
+            text=spoken_text(handle) or "".join(parts),
+            playout_started_at=self.playout_started_at,
+            playout_stopped_at=self.playout_stopped_at or time.time(),
             interrupted=handle.interrupted,
         )
 
