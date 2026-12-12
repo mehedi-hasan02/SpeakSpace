@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SpeakSpace voice test</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    button { font-size: 1rem; padding: 0.5rem 1rem; margin-right: 0.5rem; }
+    #speaker { font-size: 1.5rem; margin: 1.5rem 0; min-height: 2rem; }
+    #status { color: #555; }
+    #transcript p { margin: 0.4rem 0; }
+    #transcript .partial { color: #888; }
+    .who { font-weight: 600; margin-right: 0.4rem; }
+  </style>
+</head>
+<body>
+  <h1>SpeakSpace voice test</h1>
+  <button id="join">Join and unmute</button>
+  <button id="leave" disabled>Leave</button>
+  <p id="status">Not connected.</p>
+  <div id="speaker"></div>
+  <div id="transcript"></div>
+
+  <script type="module">
+    import { Room, RoomEvent, Track } from "https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.esm.mjs";
+
+    const params = new URLSearchParams(location.hash.slice(1));
+    const serverUrl = params.get("url");
+    const token = params.get("token");
+    const statusLine = document.getElementById("status");
+    const speakerLine = document.getElementById("speaker");
+    const transcript = document.getElementById("transcript");
+    const joinButton = document.getElementById("join");
+    const leaveButton = document.getElementById("leave");
+    const lines = new Map();
+    const room = new Room();
+    let activeSpeaker = "";
+
+    if (!serverUrl || !token) {
+      statusLine.textContent = "Missing url or token in the link. Run the start command again.";
+      joinButton.disabled = true;
+    }
+
+    function showSpeaker(attributes) {
+      if (!("active_speaker_name" in attributes)) {
+        return;
+      }
+      activeSpeaker = attributes.active_speaker_name;
+      speakerLine.textContent = activeSpeaker ? `🔊 ${activeSpeaker} is speaking` : "";
+    }
+
+    function writeSegment(segment, participant) {
+      const isLearner = participant?.identity === room.localParticipant.identity;
+      let line = lines.get(segment.id);
+      if (!line) {
+        line = document.createElement("p");
+        line.dataset.who = isLearner ? "You" : activeSpeaker || "Member";
+        transcript.appendChild(line);
+        lines.set(segment.id, line);
+      }
+      line.innerHTML = "";
+      const who = document.createElement("span");
+      who.className = "who";
+      who.textContent = `${line.dataset.who}:`;
+      line.append(who, segment.text);
+      line.className = segment.final ? "" : "partial";
+      line.scrollIntoView({ block: "end" });
+    }
+
+    room
+      .on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind === Track.Kind.Audio) {
+          document.body.appendChild(track.attach());
+        }
+      })
+      .on(RoomEvent.ParticipantAttributesChanged, (changed) => showSpeaker(changed))
+      .on(RoomEvent.TranscriptionReceived, (segments, participant) => {
+        segments.forEach((segment) => writeSegment(segment, participant));
+      })
+      .on(RoomEvent.Disconnected, () => {
+        statusLine.textContent = "Disconnected. The session has ended.";
+        speakerLine.textContent = "";
+        leaveButton.disabled = true;
+      });
+
+    joinButton.addEventListener("click", async () => {
+      joinButton.disabled = true;
+      statusLine.textContent = "Connecting...";
+      try {
+        await room.connect(serverUrl, token);
+        await room.startAudio();
+        await room.localParticipant.setMicrophoneEnabled(true);
+        statusLine.textContent = `Connected to ${room.name}. Speak when you are ready.`;
+        leaveButton.disabled = false;
+      } catch (error) {
+        statusLine.textContent = `Could not connect: ${error.message}`;
+        joinButton.disabled = false;
+      }
+    });
+
+    leaveButton.addEventListener("click", () => room.disconnect());
+  </script>
+</body>
+</html>
