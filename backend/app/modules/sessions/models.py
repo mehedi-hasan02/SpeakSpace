@@ -29,6 +29,7 @@ class SessionStatus(StrEnum):
     FAILED = "failed"
 
 
+MIN_MEMBERS_PER_SESSION = 2
 OPEN_STATUSES = (SessionStatus.CREATED, SessionStatus.ACTIVE)
 OPEN_STATUS_SQL = ", ".join(f"'{status.value}'" for status in OPEN_STATUSES)
 
