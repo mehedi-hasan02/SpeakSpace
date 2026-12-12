@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     OPENAI_STT_MODEL: str = "gpt-4o-mini-transcribe"
     OPENAI_TTS_MODEL: str = "gpt-4o-mini-tts"
 
+    GEMINI_API_KEY: SecretStr | None = None
+    GEMINI_LLM_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_STT_MODEL: str = "gemini-3.5-transcribe-live"
+    GEMINI_TTS_MODEL: str = "gemini-3.8-flash-lite-tts"
+
     @property
     def DATABASE_URL(self) -> URL:
         return URL.create(
