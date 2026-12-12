@@ -17,14 +17,16 @@ from livekit.agents import (
 )
 from livekit.agents.metrics import AgentSessionUsage
 from livekit.agents.voice.events import CloseReason
-from livekit.plugins import openai as livekit_openai
 from livekit.plugins import silero
+from livekit.plugins.google.beta import GeminiSTT
 
 from app.core.config import get_settings
+from app.integrations.gemini.llm import GeminiLLM
+from app.integrations.gemini.tts import GeminiTTS
 from app.integrations.llm.base import LLMProvider
-from app.integrations.llm.openai_llm import OpenAILLM
 from app.modules.sessions.models import SessionStatus
 from app.realtime.conversation import Conversation, ConversationAgent
+from app.realtime.personas import delivery_style
 from app.realtime.store import ConversationStore
 from app.realtime.teacher import SilentTeacher
 
@@ -49,10 +51,10 @@ def usage_report(usage: AgentSessionUsage, llm_provider: LLMProvider) -> dict[st
     }
 
 
-def openai_api_key() -> str:
-    key = get_settings().OPENAI_API_KEY
+def gemini_api_key() -> str:
+    key = get_settings().GEMINI_API_KEY
     if key is None or not key.get_secret_value():
-        raise RuntimeError("OPENAI_API_KEY is not set.")
+        raise RuntimeError("GEMINI_API_KEY is not set.")
     return key.get_secret_value()
 
 
@@ -82,7 +84,7 @@ async def run_conversation(ctx: JobContext) -> None:
 
 async def converse(ctx: JobContext, store: ConversationStore) -> None:
     settings = get_settings()
-    api_key = openai_api_key()
+    api_key = gemini_api_key()
     session_id = store.session_id
 
     await ctx.connect()
@@ -106,12 +108,17 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
     origin = time.time()
     await store.mark_active()
 
-    tts = livekit_openai.TTS(model=settings.OPENAI_TTS_MODEL, api_key=api_key)
+    tts = GeminiTTS(
+        api_key=api_key,
+        model=settings.GEMINI_TTS_MODEL,
+        voice=setup.members[0].voice,
+        style=delivery_style(setup.community.english_level),
+    )
     session: AgentSession[None] = AgentSession(
-        stt=livekit_openai.STT(
-            model=settings.OPENAI_STT_MODEL,
-            language="en",
-            use_realtime=True,
+        stt=GeminiSTT(
+            model=settings.GEMINI_STT_MODEL,
+            language="en-US",
+            mode="verbatim",
             api_key=api_key,
         ),
         vad=ctx.proc.userdata["vad"],
@@ -123,7 +130,7 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
         },
         user_away_timeout=None,
     )
-    llm_provider = OpenAILLM(api_key=api_key, model=settings.OPENAI_LLM_MODEL)
+    llm_provider = GeminiLLM(api_key=api_key, model=settings.GEMINI_LLM_MODEL)
     conversation = Conversation(
         setup=setup,
         session=session,
@@ -145,6 +152,8 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
         failed = CloseReason.ERROR in close_reasons
         status = SessionStatus.FAILED if failed else SessionStatus.ENDED
         await store.finish(status, usage_report(session.usage, llm_provider))
+        await llm_provider.aclose()
+        await tts.aclose()
         logger.info("Session %s finished as %s", session_id, status)
 
     session.on("close", on_close)

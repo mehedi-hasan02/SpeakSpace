@@ -39,8 +39,8 @@ def test_bad_dispatch_metadata_is_rejected() -> None:
 def test_usage_report_keeps_speech_and_llm_costs() -> None:
     usage = AgentSessionUsage(
         model_usage=[
-            STTModelUsage(provider="openai", model="stt", audio_duration=95.5),
-            TTSModelUsage(provider="openai", model="tts", characters_count=1800),
+            STTModelUsage(provider="Gemini", model="stt", audio_duration=95.5),
+            TTSModelUsage(provider="Gemini", model="tts", characters_count=1800),
         ]
     )
 

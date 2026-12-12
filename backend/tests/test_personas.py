@@ -11,8 +11,8 @@ from app.realtime.personas import (
     HistoryLine,
     MemberPersona,
     build_member_prompt,
+    delivery_style,
     recent_history,
-    voice_instructions,
 )
 
 ALEX = MemberPersona(
@@ -113,10 +113,6 @@ def test_history_keeps_only_recent_lines_and_shortens_long_ones() -> None:
     assert lines[-1] == "Alex: " + "x" * MAX_HISTORY_LINE_CHARS + "..."
 
 
-def test_voice_instructions_carry_style_and_a_pace_for_the_level() -> None:
-    beginner = voice_instructions(ALEX, EnglishLevel.BEGINNER)
-    advanced = voice_instructions(ALEX, EnglishLevel.ADVANCED)
-
-    assert "Clear, short sentences." in beginner
-    assert "slowly" in beginner
-    assert "natural pace" in advanced
+def test_delivery_style_sets_a_pace_for_the_level() -> None:
+    assert "slowly" in delivery_style(EnglishLevel.BEGINNER)
+    assert "natural pace" in delivery_style(EnglishLevel.ADVANCED)

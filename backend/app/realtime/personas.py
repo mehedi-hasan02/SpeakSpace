@@ -176,8 +176,5 @@ def build_member_prompt(
     )
 
 
-def voice_instructions(member: MemberPersona, level: EnglishLevel) -> str:
-    return (
-        f"You are {member.name}, a {member.role}, talking in a friendly group "
-        f"conversation. {member.speaking_style} {PACE_GUIDANCE[level]}"
-    )
+def delivery_style(level: EnglishLevel) -> str:
+    return f"Friendly and natural, like a colleague. {PACE_GUIDANCE[level]}"

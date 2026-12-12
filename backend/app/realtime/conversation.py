@@ -10,8 +10,8 @@ from livekit import rtc
 from livekit.agents import Agent, AgentSession, StopResponse, llm
 from livekit.agents.voice.events import AgentStateChangedEvent, UserStateChangedEvent
 from livekit.agents.voice.speech_handle import SpeechHandle
-from livekit.plugins import openai as livekit_openai
 
+from app.integrations.gemini.tts import GeminiTTS
 from app.integrations.llm.base import LLMProvider
 from app.modules.sessions.models import Speaker
 from app.realtime.orchestrator import (
@@ -27,7 +27,7 @@ from app.realtime.orchestrator import (
 from app.realtime.personas import (
     HistoryLine,
     build_member_prompt,
-    voice_instructions,
+    delivery_style,
 )
 from app.realtime.store import ConversationSetup, ConversationStore
 from app.realtime.teacher import SilentTeacher, offset_ms
@@ -69,7 +69,7 @@ class Conversation:
         setup: ConversationSetup,
         session: AgentSession[None],
         room: rtc.Room,
-        tts: livekit_openai.TTS,
+        tts: GeminiTTS,
         llm_provider: LLMProvider,
         store: ConversationStore,
         teacher: SilentTeacher,
@@ -85,6 +85,7 @@ class Conversation:
         self.teacher = teacher
         self.origin = origin
         self.rules = rules or Rules()
+        self.style = delivery_style(setup.community.english_level)
         self.members = {member.id: member for member in setup.members}
         self.state = ConversationState(
             member_ids=tuple(member.id for member in setup.members),
@@ -207,10 +208,7 @@ class Conversation:
             self.history,
             self.setup.learner_name,
         )
-        self.tts.update_options(
-            voice=member.voice,
-            instructions=voice_instructions(member, self.setup.community.english_level),
-        )
+        self.tts.use_voice(member.voice, self.style)
         self.speaking_member_id = member.id
         self.playout_started_at = None
         self.playout_stopped_at = None
