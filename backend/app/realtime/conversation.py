@@ -1,0 +1,281 @@
+import asyncio
+import logging
+import time
+import uuid
+from collections.abc import AsyncIterator, Coroutine
+from dataclasses import dataclass
+from typing import Any
+
+from livekit import rtc
+from livekit.agents import Agent, AgentSession, StopResponse, llm
+from livekit.agents.voice.events import AgentStateChangedEvent, UserStateChangedEvent
+from livekit.agents.voice.speech_handle import SpeechHandle
+from livekit.plugins import openai as livekit_openai
+
+from app.integrations.llm.base import LLMProvider
+from app.modules.sessions.models import Speaker
+from app.realtime.orchestrator import (
+    ConversationState,
+    Move,
+    Rules,
+    Turn,
+    opening_turn,
+    turn_after_learner,
+    turn_after_member,
+    turn_while_waiting,
+)
+from app.realtime.personas import (
+    HistoryLine,
+    build_member_prompt,
+    voice_instructions,
+)
+from app.realtime.store import ConversationSetup, ConversationStore
+from app.realtime.teacher import SilentTeacher, offset_ms
+
+logger = logging.getLogger(__name__)
+
+ACTIVE_SPEAKER_ID = "active_speaker_id"
+ACTIVE_SPEAKER_NAME = "active_speaker_name"
+WATCH_INTERVAL_SECONDS = 1.0
+OVERTIME_SECONDS = 30.0
+
+
+@dataclass(frozen=True)
+class SpokenLine:
+    text: str
+    started_at: float
+    stopped_at: float
+    interrupted: bool
+
+
+def spoken_text(handle: SpeechHandle) -> str | None:
+    for item in reversed(handle.chat_items):
+        if isinstance(item, llm.ChatMessage) and item.role == "assistant":
+            return item.text_content
+    return None
+
+
+async def collect_text(
+    stream: AsyncIterator[str], parts: list[str]
+) -> AsyncIterator[str]:
+    async for chunk in stream:
+        parts.append(chunk)
+        yield chunk
+
+
+class Conversation:
+    def __init__(
+        self,
+        setup: ConversationSetup,
+        session: AgentSession[None],
+        room: rtc.Room,
+        tts: livekit_openai.TTS,
+        llm_provider: LLMProvider,
+        store: ConversationStore,
+        teacher: SilentTeacher,
+        origin: float,
+        rules: Rules | None = None,
+    ) -> None:
+        self.setup = setup
+        self.session = session
+        self.room = room
+        self.tts = tts
+        self.llm = llm_provider
+        self.store = store
+        self.teacher = teacher
+        self.origin = origin
+        self.rules = rules or Rules()
+        self.members = {member.id: member for member in setup.members}
+        self.state = ConversationState(
+            member_ids=tuple(member.id for member in setup.members),
+            topics=setup.community.topics,
+            planned_seconds=setup.planned_minutes * 60,
+        )
+        self.history: list[HistoryLine] = []
+        self.finished = asyncio.Event()
+        self.epoch = 0
+        self.turn_task: asyncio.Task[None] | None = None
+        self.watch_task: asyncio.Task[None] | None = None
+        self.background: set[asyncio.Task[Any]] = set()
+        self.last_activity_at = origin
+        self.learner_speaking = False
+        self.speaking_member_id: uuid.UUID | None = None
+        self.playout_started_at: float | None = None
+        self.playout_stopped_at: float | None = None
+        session.on("user_state_changed", self.on_user_state_changed)
+        session.on("agent_state_changed", self.on_agent_state_changed)
+
+    def elapsed(self) -> float:
+        return time.time() - self.origin
+
+    def in_background(self, coroutine: Coroutine[Any, Any, Any]) -> None:
+        task = asyncio.create_task(coroutine)
+        self.background.add(task)
+        task.add_done_callback(self.background.discard)
+
+    def start(self) -> None:
+        self.run_turn(opening_turn(self.state))
+        self.watch_task = asyncio.create_task(self.watch())
+
+    async def stop(self) -> None:
+        self.finished.set()
+        self.epoch += 1
+        for task in (self.watch_task, self.turn_task):
+            if task is not None and not task.done():
+                task.cancel()
+        if self.background:
+            await asyncio.gather(*self.background, return_exceptions=True)
+
+    def on_user_state_changed(self, event: UserStateChangedEvent) -> None:
+        self.learner_speaking = event.new_state == "speaking"
+        self.last_activity_at = time.time()
+
+    def on_agent_state_changed(self, event: AgentStateChangedEvent) -> None:
+        if event.new_state == "speaking":
+            self.playout_started_at = time.time()
+            if self.speaking_member_id is not None:
+                member = self.members[self.speaking_member_id]
+                self.publish_active_speaker(str(member.id), member.name)
+        elif event.old_state == "speaking":
+            self.playout_stopped_at = time.time()
+            self.publish_active_speaker("", "")
+
+    def publish_active_speaker(self, member_id: str, name: str) -> None:
+        attributes = {ACTIVE_SPEAKER_ID: member_id, ACTIVE_SPEAKER_NAME: name}
+        self.in_background(self.room.local_participant.set_attributes(attributes))
+
+    def learner_finished(self, text: str, started_at: float, stopped_at: float) -> None:
+        self.last_activity_at = time.time()
+        text = text.strip()
+        if not text or self.finished.is_set():
+            return
+        self.state.record_learner_turn(max(0.0, stopped_at - started_at))
+        self.history.append(HistoryLine(self.setup.learner_name, text))
+        self.in_background(self.teacher.hear(text, started_at, stopped_at))
+        self.in_background(
+            self.store.save_message(
+                Speaker.USER,
+                self.setup.learner_name,
+                text,
+                offset_ms(started_at, self.origin),
+                offset_ms(stopped_at, self.origin),
+            )
+        )
+        if not self.state.wrapped_up:
+            self.run_turn(turn_after_learner(self.state, self.rules, self.elapsed()))
+
+    def run_turn(self, turn: Turn) -> None:
+        self.epoch += 1
+        previous = self.turn_task
+        self.turn_task = asyncio.create_task(
+            self.take_turns(turn, self.epoch, previous)
+        )
+
+    def is_current(self, epoch: int) -> bool:
+        return epoch == self.epoch and not self.finished.is_set()
+
+    def is_busy(self) -> bool:
+        turn_running = self.turn_task is not None and not self.turn_task.done()
+        return turn_running or self.learner_speaking
+
+    async def take_turns(
+        self, turn: Turn, epoch: int, previous: asyncio.Task[None] | None
+    ) -> None:
+        if previous is not None:
+            await asyncio.gather(previous, return_exceptions=True)
+        next_turn: Turn | None = turn
+        while next_turn is not None and self.is_current(epoch):
+            line = await self.speak(next_turn)
+            if line is None:
+                return
+            self.record_member_line(next_turn, line)
+            if next_turn.move == Move.WRAP_UP:
+                self.finished.set()
+                return
+            next_turn = (
+                None
+                if line.interrupted
+                else turn_after_member(self.state, self.rules, self.elapsed())
+            )
+
+    async def speak(self, turn: Turn) -> SpokenLine | None:
+        member = self.members[turn.member_id]
+        member_prompt = build_member_prompt(
+            turn,
+            self.setup.members,
+            self.setup.community,
+            self.history,
+            self.setup.learner_name,
+        )
+        self.tts.update_options(
+            voice=member.voice,
+            instructions=voice_instructions(member, self.setup.community.english_level),
+        )
+        self.speaking_member_id = member.id
+        self.playout_started_at = None
+        self.playout_stopped_at = None
+        parts: list[str] = []
+        stream = self.llm.stream(
+            member_prompt.system, member_prompt.prompt, member_prompt.max_tokens
+        )
+        requested_at = time.time()
+        handle = self.session.say(collect_text(stream, parts))
+        await handle
+        if handle.exception() is not None:
+            logger.warning("%s could not speak: %s", member.name, handle.exception())
+        text = (spoken_text(handle) or "".join(parts)).strip()
+        if not text:
+            return None
+        started_at = self.playout_started_at or requested_at
+        return SpokenLine(
+            text=text,
+            started_at=started_at,
+            stopped_at=max(started_at, self.playout_stopped_at or time.time()),
+            interrupted=handle.interrupted,
+        )
+
+    def record_member_line(self, turn: Turn, line: SpokenLine) -> None:
+        member = self.members[turn.member_id]
+        self.state.record_member_turn(turn, line.stopped_at - line.started_at)
+        self.history.append(HistoryLine(member.name, line.text))
+        self.last_activity_at = time.time()
+        self.in_background(
+            self.store.save_message(
+                Speaker.MEMBER,
+                member.name,
+                line.text,
+                offset_ms(line.started_at, self.origin),
+                offset_ms(line.stopped_at, self.origin),
+                member_id=member.id,
+                interrupted=line.interrupted,
+            )
+        )
+
+    async def watch(self) -> None:
+        while not self.finished.is_set():
+            await asyncio.sleep(WATCH_INTERVAL_SECONDS)
+            if self.elapsed() >= self.state.planned_seconds + OVERTIME_SECONDS:
+                self.finished.set()
+                return
+            if self.is_busy():
+                continue
+            silence = time.time() - self.last_activity_at
+            turn = turn_while_waiting(self.state, self.rules, self.elapsed(), silence)
+            if turn is not None:
+                self.run_turn(turn)
+
+
+class ConversationAgent(Agent):
+    def __init__(self, conversation: Conversation) -> None:
+        super().__init__(instructions="")
+        self.conversation = conversation
+
+    async def on_user_turn_completed(
+        self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
+    ) -> None:
+        stopped_at = new_message.metrics.get("stopped_speaking_at", time.time())
+        started_at = new_message.metrics.get("started_speaking_at", stopped_at)
+        self.conversation.learner_finished(
+            new_message.text_content or "", started_at, stopped_at
+        )
+        raise StopResponse()

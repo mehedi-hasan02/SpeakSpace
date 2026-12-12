@@ -1,0 +1,153 @@
+import asyncio
+import json
+import logging
+import time
+import uuid
+from typing import Any
+
+from livekit.agents import (
+    AgentServer,
+    AgentSession,
+    CloseEvent,
+    JobContext,
+    JobProcess,
+    cli,
+    inference,
+    room_io,
+)
+from livekit.agents.metrics import AgentSessionUsage
+from livekit.agents.voice.events import CloseReason
+from livekit.plugins import openai as livekit_openai
+from livekit.plugins import silero
+
+from app.core.config import get_settings
+from app.integrations.llm.base import LLMProvider
+from app.integrations.llm.openai_llm import OpenAILLM
+from app.modules.sessions.models import SessionStatus
+from app.realtime.conversation import Conversation, ConversationAgent
+from app.realtime.store import ConversationStore
+from app.realtime.teacher import SilentTeacher
+
+logger = logging.getLogger(__name__)
+
+LEARNER_JOIN_TIMEOUT_SECONDS = 300.0
+
+
+def session_id_from(metadata: str) -> uuid.UUID:
+    return uuid.UUID(json.loads(metadata)["session_id"])
+
+
+def usage_report(usage: AgentSessionUsage, llm_provider: LLMProvider) -> dict[str, Any]:
+    return {
+        "speech": [model.model_dump(mode="json") for model in usage.model_usage],
+        "llm": {
+            "model": llm_provider.model,
+            "input_tokens": llm_provider.usage.input_tokens,
+            "output_tokens": llm_provider.usage.output_tokens,
+        },
+    }
+
+
+def openai_api_key() -> str:
+    key = get_settings().OPENAI_API_KEY
+    if key is None or not key.get_secret_value():
+        raise RuntimeError("OPENAI_API_KEY is not set.")
+    return key.get_secret_value()
+
+
+def prewarm(proc: JobProcess) -> None:
+    proc.userdata["vad"] = silero.VAD.load()
+
+
+server = AgentServer(setup_fnc=prewarm)
+
+
+@server.rtc_session(agent_name=get_settings().LIVEKIT_AGENT_NAME)
+async def run_conversation(ctx: JobContext) -> None:
+    settings = get_settings()
+    api_key = openai_api_key()
+    session_id = session_id_from(ctx.job.metadata)
+    store = ConversationStore(session_id)
+
+    await ctx.connect()
+    try:
+        learner = await asyncio.wait_for(
+            ctx.wait_for_participant(), timeout=LEARNER_JOIN_TIMEOUT_SECONDS
+        )
+    except TimeoutError:
+        logger.info("Learner never joined session %s", session_id)
+        await store.finish(SessionStatus.FAILED, {})
+        ctx.delete_room()
+        ctx.shutdown("learner did not join")
+        return
+
+    setup = await store.load_setup()
+    if setup is None:
+        logger.info("Session %s is no longer open", session_id)
+        ctx.shutdown("session is not open")
+        return
+
+    origin = time.time()
+    await store.mark_active()
+
+    tts = livekit_openai.TTS(model=settings.OPENAI_TTS_MODEL, api_key=api_key)
+    session: AgentSession[None] = AgentSession(
+        stt=livekit_openai.STT(
+            model=settings.OPENAI_STT_MODEL,
+            language="en",
+            use_realtime=True,
+            api_key=api_key,
+        ),
+        vad=ctx.proc.userdata["vad"],
+        tts=tts,
+        turn_handling={
+            "turn_detection": inference.TurnDetector(version="v1-mini"),
+            "interruption": {"mode": "vad"},
+            "preemptive_generation": {"enabled": False},
+        },
+        user_away_timeout=None,
+    )
+    llm_provider = OpenAILLM(api_key=api_key, model=settings.OPENAI_LLM_MODEL)
+    conversation = Conversation(
+        setup=setup,
+        session=session,
+        room=ctx.room,
+        tts=tts,
+        llm_provider=llm_provider,
+        store=store,
+        teacher=SilentTeacher(session_id, origin),
+        origin=origin,
+    )
+    close_reasons: list[CloseReason] = []
+
+    def on_close(event: CloseEvent) -> None:
+        close_reasons.append(event.reason)
+        conversation.finished.set()
+
+    async def finalize() -> None:
+        await conversation.stop()
+        failed = CloseReason.ERROR in close_reasons
+        status = SessionStatus.FAILED if failed else SessionStatus.ENDED
+        await store.finish(status, usage_report(session.usage, llm_provider))
+        logger.info("Session %s finished as %s", session_id, status)
+
+    session.on("close", on_close)
+    ctx.add_shutdown_callback(finalize)
+
+    await session.start(
+        ConversationAgent(conversation),
+        room=ctx.room,
+        room_options=room_io.RoomOptions(
+            participant_identity=learner.identity,
+            text_input=False,
+            delete_room_on_close=True,
+        ),
+    )
+    conversation.start()
+    await conversation.finished.wait()
+    session.shutdown(drain=True)
+    ctx.shutdown("conversation finished")
+
+
+if __name__ == "__main__":
+    cli.run_app(server)

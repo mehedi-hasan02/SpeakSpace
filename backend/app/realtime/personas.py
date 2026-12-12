@@ -25,6 +25,13 @@ LEVEL_GUIDANCE = {
 }
 
 
+PACE_GUIDANCE = {
+    EnglishLevel.BEGINNER: "Speak slowly and very clearly.",
+    EnglishLevel.INTERMEDIATE: "Speak at a calm, clear pace.",
+    EnglishLevel.ADVANCED: "Speak at a natural pace.",
+}
+
+
 @dataclass(frozen=True)
 class MemberPersona:
     id: uuid.UUID
@@ -166,4 +173,11 @@ def build_member_prompt(
         system=system_prompt(speaker, community, others, learner_name),
         prompt=prompt,
         max_tokens=BRIEF_REPLY_TOKENS if turn.brief else NORMAL_REPLY_TOKENS,
+    )
+
+
+def voice_instructions(member: MemberPersona, level: EnglishLevel) -> str:
+    return (
+        f"You are {member.name}, a {member.role}, talking in a friendly group "
+        f"conversation. {member.speaking_style} {PACE_GUIDANCE[level]}"
     )
