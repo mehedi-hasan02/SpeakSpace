@@ -54,7 +54,7 @@ TECH_TALK = CommunityTemplate(
                 "challenges opinions politely."
             ),
             speaking_style="Clear, short sentences with common technical terms.",
-            voice=Voice.ONYX,
+            voice=Voice.CHARON,
         ),
         MemberTemplate(
             name="Sarah",
@@ -64,7 +64,7 @@ TECH_TALK = CommunityTemplate(
                 "Asks about product decisions and encourages everyone to share ideas."
             ),
             speaking_style="Warm and encouraging, asks open follow-up questions.",
-            voice=Voice.CORAL,
+            voice=Voice.KORE,
         ),
     ),
 )
@@ -90,7 +90,7 @@ BOOK_CLUB = CommunityTemplate(
                 "liked or disliked a book."
             ),
             speaking_style="Expressive and friendly, uses descriptive words.",
-            voice=Voice.SHIMMER,
+            voice=Voice.AOEDE,
         ),
         MemberTemplate(
             name="Leo",
@@ -100,7 +100,7 @@ BOOK_CLUB = CommunityTemplate(
                 "real life."
             ),
             speaking_style="Relaxed pace, often gives short examples.",
-            voice=Voice.ECHO,
+            voice=Voice.ORUS,
         ),
     ),
 )
@@ -126,7 +126,7 @@ COFFEE_CHAT = CommunityTemplate(
                 "questions about their day."
             ),
             speaking_style="Simple words, short sentences and a slow, friendly pace.",
-            voice=Voice.NOVA,
+            voice=Voice.LEDA,
         ),
         MemberTemplate(
             name="Sam",
@@ -136,7 +136,7 @@ COFFEE_CHAT = CommunityTemplate(
                 "stories and asks about the user's home."
             ),
             speaking_style="Simple and lively, with everyday expressions.",
-            voice=Voice.ASH,
+            voice=Voice.PUCK,
         ),
     ),
 )

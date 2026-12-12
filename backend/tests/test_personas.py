@@ -21,7 +21,7 @@ ALEX = MemberPersona(
     role="Senior Software Engineer",
     personality="Technical and analytical.",
     speaking_style="Clear, short sentences.",
-    voice="onyx",
+    voice="Charon",
 )
 SARAH = MemberPersona(
     id=uuid.uuid4(),
@@ -29,7 +29,7 @@ SARAH = MemberPersona(
     role="Product Manager",
     personality="Curious and encouraging.",
     speaking_style="Warm, asks follow-up questions.",
-    voice="coral",
+    voice="Kore",
     instructions="Mention users often.",
 )
 TECHTALK = CommunityContext(
