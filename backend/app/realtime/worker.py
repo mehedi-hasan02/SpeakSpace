@@ -64,10 +64,21 @@ server = AgentServer(setup_fnc=prewarm)
 
 @server.rtc_session(agent_name=get_settings().LIVEKIT_AGENT_NAME)
 async def run_conversation(ctx: JobContext) -> None:
-    settings = get_settings()
-    api_key = openai_api_key()
     session_id = session_id_from(ctx.job.metadata)
     store = ConversationStore(session_id)
+    try:
+        await converse(ctx, store)
+    except Exception:
+        logger.exception("Conversation for session %s failed", session_id)
+        await store.finish(SessionStatus.FAILED, {})
+        await ctx.delete_room()
+        ctx.shutdown("conversation failed")
+
+
+async def converse(ctx: JobContext, store: ConversationStore) -> None:
+    settings = get_settings()
+    api_key = openai_api_key()
+    session_id = store.session_id
 
     await ctx.connect()
     try:
@@ -77,7 +88,7 @@ async def run_conversation(ctx: JobContext) -> None:
     except TimeoutError:
         logger.info("Learner never joined session %s", session_id)
         await store.finish(SessionStatus.FAILED, {})
-        ctx.delete_room()
+        await ctx.delete_room()
         ctx.shutdown("learner did not join")
         return
 
