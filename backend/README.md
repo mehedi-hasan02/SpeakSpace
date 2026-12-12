@@ -117,7 +117,7 @@ All three AI services use Gemini with one API key:
 | -------------- | ---------------------------- | ------------------------------------------------------ |
 | Speech-to-text | `gemini-3.5-transcribe-live` | LiveKit's Gemini STT plugin, verbatim mode             |
 | Member lines   | `gemini-3.5-flash-lite`      | `app/integrations/gemini/llm.py`, minimal thinking     |
-| Text-to-speech | `gemini-3.8-flash-tts`       | `app/integrations/gemini/tts.py`, one streaming request per line |
+| Text-to-speech | `gemini-3.8-flash-lite-tts`  | `app/integrations/gemini/tts.py`, one streaming request per line |
 
 The text-to-speech is our own small LiveKit TTS class because LiveKit's Gemini TTS plugin calls the
 `v1` API, which the TTS models reject, and does not stream. Ours calls `v1beta` with streaming, so a
@@ -126,8 +126,9 @@ line starts playing after about 0.8 seconds.
 Gemini's free tier is too small for a full session: it allows only 10 text-to-speech requests a day
 and about 25 chat requests a minute. Turn on billing for the key before a 10-minute test.
 
-`gemini-3.8-flash-lite-tts` stayed on the free-tier daily limit even after the project moved to the paid
-tier, so the default is `gemini-3.8-flash-tts`, which streams just as fast (first audio in about 0.8 seconds).
+If member lines fail with `generate_content_free_tier_requests` in the agent log, Google still counts the
+key's project as free tier for text-to-speech. Check the project at https://ai.dev/rate-limit, or create
+the key inside the project that has billing.
 
 ## Running with Docker
 
