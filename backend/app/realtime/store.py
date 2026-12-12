@@ -6,16 +6,9 @@ from typing import Any
 
 from sqlalchemy import select, update
 
+from app.db.all_models import Community, Message, PracticeSession, User
 from app.db.session import session_scope
-from app.modules.communities.models import Community
-from app.modules.sessions.models import (
-    OPEN_STATUSES,
-    Message,
-    PracticeSession,
-    SessionStatus,
-    Speaker,
-)
-from app.modules.users.models import User
+from app.modules.sessions.models import OPEN_STATUSES, SessionStatus, Speaker
 from app.realtime.personas import CommunityContext, MemberPersona
 from app.realtime.teacher import SessionFactory
 

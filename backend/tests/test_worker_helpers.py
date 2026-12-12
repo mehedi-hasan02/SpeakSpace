@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import uuid
 from collections.abc import AsyncIterator
 
@@ -57,3 +59,17 @@ def test_usage_report_keeps_speech_and_llm_costs() -> None:
 def test_learner_is_called_by_first_name() -> None:
     assert first_name("Rahim Uddin") == "Rahim"
     assert first_name("   ") == "there"
+
+
+def test_worker_process_can_map_every_model_on_its_own() -> None:
+    script = (
+        "import app.realtime.worker; "
+        "from sqlalchemy.orm import configure_mappers; "
+        "configure_mappers()"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 0, result.stderr
