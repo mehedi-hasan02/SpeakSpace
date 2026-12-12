@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     LIVEKIT_API_SECRET: SecretStr = Field(min_length=32)
     LIVEKIT_AGENT_NAME: str = "speakspace-conversation"
     LIVEKIT_JOIN_TOKEN_MINUTES: int = Field(default=5, gt=0)
+    AGENT_IDLE_PROCESSES: int = Field(default=1, ge=0)
 
     OPENAI_API_KEY: SecretStr | None = None
     OPENAI_LLM_MODEL: str = "gpt-4.1-mini"

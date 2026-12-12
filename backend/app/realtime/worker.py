@@ -31,6 +31,7 @@ from app.realtime.teacher import SilentTeacher
 logger = logging.getLogger(__name__)
 
 LEARNER_JOIN_TIMEOUT_SECONDS = 300.0
+HEALTH_PORT = 8081
 
 
 def session_id_from(metadata: str) -> uuid.UUID:
@@ -59,7 +60,11 @@ def prewarm(proc: JobProcess) -> None:
     proc.userdata["vad"] = silero.VAD.load()
 
 
-server = AgentServer(setup_fnc=prewarm)
+server = AgentServer(
+    setup_fnc=prewarm,
+    num_idle_processes=get_settings().AGENT_IDLE_PROCESSES,
+    port=HEALTH_PORT,
+)
 
 
 @server.rtc_session(agent_name=get_settings().LIVEKIT_AGENT_NAME)

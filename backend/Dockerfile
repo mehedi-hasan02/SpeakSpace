@@ -27,6 +27,10 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+# Fetch the files the LiveKit voice plugins need at build time, so the agent
+# never downloads models while a learner waits.
+RUN python -m livekit.agents download-files
+
 COPY app/ ./app/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./
@@ -52,12 +56,17 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+USER app
+
+# Fetch the voice plugin files as the app user, so they land in its own cache.
+# Silero VAD and the turn detector ship inside their wheels today, so this
+# mostly proves the plugins load inside the image.
+RUN python -m livekit.agents download-files
+
 # Code last: it changes most often, so the layers above stay cached.
 COPY --chown=app:app app/ ./app/
 COPY --chown=app:app alembic/ ./alembic/
 COPY --chown=app:app alembic.ini ./
-
-USER app
 
 EXPOSE 8000
 
