@@ -9,6 +9,7 @@ x-backend: &backend
   environment:
     DB_HOST: db
     DB_PORT: "5432"
+    LIVEKIT_URL: ws://livekit:7880
 
 services:
   db:

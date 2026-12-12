@@ -23,6 +23,18 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=1440, gt=0)
 
+    LIVEKIT_URL: str = "ws://localhost:7880"
+    LIVEKIT_PUBLIC_URL: str = "ws://localhost:7880"
+    LIVEKIT_API_KEY: str
+    LIVEKIT_API_SECRET: SecretStr = Field(min_length=32)
+    LIVEKIT_AGENT_NAME: str = "speakspace-conversation"
+    LIVEKIT_JOIN_TOKEN_MINUTES: int = Field(default=5, gt=0)
+
+    OPENAI_API_KEY: SecretStr | None = None
+    OPENAI_LLM_MODEL: str = "gpt-4.1-mini"
+    OPENAI_STT_MODEL: str = "gpt-4o-mini-transcribe"
+    OPENAI_TTS_MODEL: str = "gpt-4o-mini-tts"
+
     @property
     def DATABASE_URL(self) -> URL:
         return URL.create(
