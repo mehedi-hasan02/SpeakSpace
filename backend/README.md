@@ -13,7 +13,7 @@ speaking.
 | Database   | PostgreSQL 17, async SQLAlchemy 2 + asyncpg, Alembic      |
 | Queue      | Redis                                                     |
 | Real-time  | LiveKit server (WebRTC audio), LiveKit Agents worker      |
-| AI         | OpenAI speech-to-text, chat model and text-to-speech      |
+| AI         | Gemini speech-to-text, chat model and text-to-speech      |
 | Quality    | Ruff (lint and format), mypy (strict), pytest             |
 | Run        | Docker and docker compose                                 |
 
@@ -28,7 +28,8 @@ backend/
 │   ├── api/v1/              versioned router and health check
 │   ├── integrations/
 │   │   ├── livekit/         rooms, agent dispatch and join tokens
-│   │   └── llm/             streaming chat model interface and OpenAI version
+│   │   ├── llm/             streaming chat model interface
+│   │   └── gemini/          Gemini chat model and streaming text-to-speech
 │   ├── modules/
 │   │   ├── users/           accounts, login, profile and learning preferences
 │   │   ├── communities/     communities and ready-made templates
@@ -92,8 +93,8 @@ room.
    the session id as metadata.
 2. The `agent` worker joins and waits for the learner. Once the learner is in, it loads the
    community and members and marks the session active.
-3. One agent participant speaks for every member. Before each line it switches the TTS voice and
-   delivery to that member, so two members can never talk at once. It publishes
+3. One agent participant speaks for every member. Before each line it switches the TTS voice to
+   that member, so two members can never talk at once. It publishes
    `active_speaker_id` and `active_speaker_name` as participant attributes while a member is
    speaking.
 4. The orchestrator picks the next speaker and move with plain rules: it aims for the learner to
@@ -109,6 +110,21 @@ room.
 
 Voice activity detection (Silero) and end-of-turn detection (LiveKit's local `v1-mini` model) run
 inside the worker; both models ship inside their Python packages.
+
+All three AI services use Gemini with one API key:
+
+| Job            | Model (default)              | How it is called                                       |
+| -------------- | ---------------------------- | ------------------------------------------------------ |
+| Speech-to-text | `gemini-3.5-transcribe-live` | LiveKit's Gemini STT plugin, verbatim mode             |
+| Member lines   | `gemini-3.5-flash-lite`      | `app/integrations/gemini/llm.py`, minimal thinking     |
+| Text-to-speech | `gemini-3.8-flash-lite-tts`  | `app/integrations/gemini/tts.py`, one streaming request per line |
+
+The text-to-speech is our own small LiveKit TTS class because LiveKit's Gemini TTS plugin calls the
+`v1` API, which the TTS models reject, and does not stream. Ours calls `v1beta` with streaming, so a
+line starts playing after about 0.8 seconds.
+
+Gemini's free tier is too small for a full session: it allows only 10 text-to-speech requests a day
+and about 25 chat requests a minute. Turn on billing for the key before a 10-minute test.
 
 ## Running with Docker
 
@@ -186,13 +202,13 @@ file; see `.env.example` for the full list.
 | `LIVEKIT_NODE_IP`    | Address LiveKit tells browsers to send audio to           |
 | `LIVEKIT_PUBLIC_URL` | LiveKit address for browsers (`ws://localhost:7880`)      |
 | `LIVEKIT_URL`        | LiveKit address inside Docker; set by docker compose      |
-| `OPENAI_API_KEY`     | Needed by the agent worker for speech and the chat model  |
-| `OPENAI_LLM_MODEL`, `OPENAI_STT_MODEL`, `OPENAI_TTS_MODEL` | Model names, with low-latency defaults |
+| `GEMINI_API_KEY`     | Needed by the agent worker for speech and the chat model  |
+| `GEMINI_LLM_MODEL`, `GEMINI_STT_MODEL`, `GEMINI_TTS_MODEL` | Model names, with low-latency defaults |
 | `AGENT_IDLE_PROCESSES` | Warm job processes the worker keeps ready (default 1)   |
 
 ## Manual voice test
 
-You need `OPENAI_API_KEY` in `.env`, a microphone and Chrome.
+You need `GEMINI_API_KEY` in `.env` (with billing turned on), a microphone and Chrome.
 
 ```bash
 docker compose up -d --build
