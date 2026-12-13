@@ -4,14 +4,13 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Coroutine
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from livekit import rtc
 from livekit.agents import Agent, AgentSession, StopResponse, llm
 from livekit.agents.voice.events import AgentStateChangedEvent, UserStateChangedEvent
 from livekit.agents.voice.speech_handle import SpeechHandle
 
-from app.integrations.gemini.tts import GeminiTTS
 from app.integrations.llm.base import LLMProvider
 from app.modules.sessions.models import Speaker
 from app.realtime.orchestrator import (
@@ -80,13 +79,17 @@ async def collect_text(
         yield chunk
 
 
+class VoiceSwitcher(Protocol):
+    def use_voice(self, voice: str, style: str | None = None) -> None: ...
+
+
 class Conversation:
     def __init__(
         self,
         setup: ConversationSetup,
         session: AgentSession[None],
         room: rtc.Room,
-        tts: GeminiTTS,
+        tts: VoiceSwitcher,
         llm_provider: LLMProvider,
         store: ConversationStore,
         teacher: SilentTeacher,

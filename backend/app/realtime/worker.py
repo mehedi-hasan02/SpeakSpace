@@ -23,13 +23,12 @@ from livekit.plugins.google.beta import GeminiSTT
 from app.core.config import get_settings
 from app.integrations.gemini.api import gemini_api_key
 from app.integrations.gemini.llm import GeminiLLM
-from app.integrations.gemini.tts import GeminiTTS
 from app.integrations.llm.base import LLMProvider
 from app.modules.sessions.models import SessionStatus
 from app.realtime.conversation import Conversation, ConversationAgent
-from app.realtime.personas import delivery_style
 from app.realtime.store import ConversationStore
 from app.realtime.teacher import SilentTeacher
+from app.realtime.voices import ensure_ready, member_tts, voice_setup
 from app.workers.queue import queue_evaluation
 
 logger = logging.getLogger(__name__)
@@ -100,15 +99,13 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
         ctx.shutdown("session is not open")
         return
 
+    setup = voice_setup(settings, setup)
+    tts = member_tts(settings, setup, api_key)
+    await ensure_ready(settings, tts)
+
     origin = time.time()
     await store.mark_active()
 
-    tts = GeminiTTS(
-        api_key=api_key,
-        model=settings.GEMINI_TTS_MODEL,
-        voice=setup.members[0].voice,
-        style=delivery_style(setup.community.english_level),
-    )
     session: AgentSession[None] = AgentSession(
         stt=GeminiSTT(
             model=settings.GEMINI_STT_MODEL,

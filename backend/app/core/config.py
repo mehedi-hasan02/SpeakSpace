@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     GEMINI_TTS_MODEL: str = "gemini-3.8-flash-lite-tts"
     GEMINI_EVAL_MODEL: str = "gemini-3.5-flash"
 
+    TTS_PROVIDER: Literal["kokoro", "gemini"] = "kokoro"
+    KOKORO_URL: str = "http://host.docker.internal:8880"
+
     @property
     def DATABASE_URL(self) -> URL:
         return URL.create(
