@@ -208,7 +208,7 @@ docker compose -f docker-compose.yml up --build
 | `livekit` | Real-time audio server                | ws://localhost:7880            |
 | `agent`   | LiveKit Agents worker for voice sessions | health on port 8081 inside Docker |
 | `evaluator` | arq worker that writes speaking reports | inside Docker only           |
-| `web`     | Next.js learner app (see `frontend/README.md`) | http://localhost:3000   |
+| `web`     | Next.js learner app: dashboard, communities, voice room, reports, progress (see `frontend/README.md`) | http://localhost:3000 |
 | `migrate` | Runs `alembic upgrade head`, then exits | none                         |
 
 The API waits for `migrate` to finish, so the database is always up to date when it starts.
