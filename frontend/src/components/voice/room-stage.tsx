@@ -172,7 +172,7 @@ export function RoomStage({ sessionId, members, plannedMinutes, onLeaving }: Roo
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium" role="status">
+        <p className="text-sm font-medium" role="status" data-testid="room-status">
           {status}
         </p>
         <p className="text-sm tabular-nums text-muted-foreground">
