@@ -11,12 +11,12 @@ const LINKS = [
   { href: "/progress", label: "Progress" },
 ];
 
-export function NavLinks() {
-  const pathname = usePathname();
+function NavList({ pathname }: { pathname: string | null }) {
   return (
     <nav className="flex items-center gap-1">
       {LINKS.map((link) => {
-        const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
+        const active =
+          pathname !== null && (pathname === link.href || pathname.startsWith(`${link.href}/`));
         return (
           <Link
             key={link.href}
@@ -33,4 +33,12 @@ export function NavLinks() {
       })}
     </nav>
   );
+}
+
+export function NavLinks() {
+  return <NavList pathname={usePathname()} />;
+}
+
+export function NavLinksFallback() {
+  return <NavList pathname={null} />;
 }
