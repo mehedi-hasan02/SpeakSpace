@@ -7,6 +7,11 @@ from app.modules.members.controllers import (
     members_router,
     voices_router,
 )
+from app.modules.reports.controllers import (
+    progress_router,
+    reports_router,
+    session_report_router,
+)
 from app.modules.sessions.controllers import sessions_router
 from app.modules.users.controllers import auth_router, users_router
 
@@ -21,3 +26,6 @@ api_router.include_router(community_members_router)
 api_router.include_router(members_router)
 api_router.include_router(voices_router)
 api_router.include_router(sessions_router)
+api_router.include_router(session_report_router)
+api_router.include_router(reports_router)
+api_router.include_router(progress_router)

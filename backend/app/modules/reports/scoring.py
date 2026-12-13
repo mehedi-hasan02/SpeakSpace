@@ -19,10 +19,6 @@ TURN_LENGTH_WEIGHT = 0.3
 REPLY_DELAY_WEIGHT = 0.2
 
 NOT_ENOUGH_SPEECH = "Not enough speech in this session to score this fairly."
-PRONUNCIATION = {
-    "status": "unavailable",
-    "reason": "No audio is stored, so pronunciation is not assessed.",
-}
 
 
 class Skill(StrEnum):
