@@ -11,7 +11,7 @@ speaking.
 | Language   | Python 3.13, managed with uv                              |
 | API        | FastAPI, Pydantic v2                                      |
 | Database   | PostgreSQL 17, async SQLAlchemy 2 + asyncpg, Alembic      |
-| Queue      | Redis                                                     |
+| Queue      | Redis with arq (session evaluations)                      |
 | Real-time  | LiveKit server (WebRTC audio), LiveKit Agents worker      |
 | AI         | Gemini speech-to-text, chat model and text-to-speech      |
 | Quality    | Ruff (lint and format), mypy (strict), pytest             |
@@ -28,13 +28,14 @@ backend/
 │   ├── api/v1/              versioned router and health check
 │   ├── integrations/
 │   │   ├── livekit/         rooms, agent dispatch and join tokens
-│   │   ├── llm/             streaming chat model interface
-│   │   └── gemini/          Gemini chat model and streaming text-to-speech
+│   │   ├── llm/             chat model interfaces (streaming and JSON)
+│   │   └── gemini/          Gemini chat model, JSON answers and streaming text-to-speech
 │   ├── modules/
 │   │   ├── users/           accounts, login, profile and learning preferences
 │   │   ├── communities/     communities and ready-made templates
 │   │   ├── members/         AI members of a community (personality, role, voice)
-│   │   └── sessions/        practice sessions, their messages and learner speech
+│   │   ├── sessions/        practice sessions, their messages and learner speech
+│   │   └── reports/         speaking reports, fluency metrics, scoring rules, progress
 │   ├── realtime/            the voice agent worker
 │   │   ├── worker.py        LiveKit entrypoint: one job per session
 │   │   ├── conversation.py  turn loop: who speaks, in which voice, when
@@ -42,6 +43,7 @@ backend/
 │   │   ├── personas.py      short prompts for each member's line
 │   │   ├── teacher.py       silent teacher: saves the learner's speech segments
 │   │   └── store.py         database reads and writes for the worker
+│   ├── workers/             arq evaluator worker and its Redis queue
 │   └── devtools/            manual voice test page and helper script
 ├── alembic/                 database migrations
 ├── tests/
@@ -79,6 +81,9 @@ All routes are under `/api/v1`. Interactive docs: http://localhost:8001/docs
 | `GET /sessions/{id}`                         | One session with its conversation messages    |
 | `POST /sessions/{id}/join`                   | Short-lived LiveKit token for that session's room |
 | `POST /sessions/{id}/end`                    | End the session and close its room            |
+| `GET /sessions/{id}/report`                  | The speaking report for that session (or its status while pending) |
+| `GET /reports`                               | My reports, newest first (`limit`, default 20) |
+| `GET /progress`                              | Score history and trend per skill across sessions |
 
 Logging out or changing the password increases the user's token version, which makes every older
 token invalid.
@@ -108,6 +113,10 @@ room.
    `POST /sessions/{id}/end`. The worker then saves speech and token usage to `sessions.usage`.
    If the job fails, the session is marked `failed` and the room is closed.
 
+7. When a session ends normally (through the end endpoint or the worker's own finish), a `pending`
+   report is saved and an evaluation job is queued in Redis. Both paths use the same job id, so a
+   session is evaluated once.
+
 Voice activity detection (Silero) and end-of-turn detection (LiveKit's local `v1-mini` model) run
 inside the worker; both models ship inside their Python packages.
 
@@ -129,6 +138,38 @@ and about 25 chat requests a minute. Turn on billing for the key before a 10-min
 If member lines fail with `generate_content_free_tier_requests` in the agent log, Google still counts the
 key's project as free tier for text-to-speech. Check the project at https://ai.dev/rate-limit, or create
 the key inside the project that has billing.
+
+## How a session is evaluated
+
+The `evaluator` service is an arq worker (`app/workers/evaluator.py`). It picks up the job about 10
+seconds after the session ends, so the last speech segment is saved first.
+
+1. It reads the learner's segments from `speech_transcripts` and the members' lines from `messages`.
+2. **Fluency** is measured, not guessed (`app/modules/reports/metrics.py`): words per minute while
+   speaking, words per turn, the share of very short turns, the time between a member finishing
+   and the learner starting, and the learner's share of talk time. Fixed bands turn speed, turn
+   length and reply time into a 0–100 score (`scoring.py`). Filler words (um, uh, er) and the
+   variety of words are counted and shown, but they do not change any score yet, because it is not
+   confirmed that speech-to-text keeps fillers.
+3. **Grammar, vocabulary and coherence** come from one Gemini call (`GEMINI_EVAL_MODEL`) that must
+   answer as JSON matching a schema. Each skill has a 0–100 score or `null`, a short summary and
+   examples quoted from the learner.
+4. Rules keep the scores honest:
+   - Below about 40 learner words or 3 turns, nothing is scored and Gemini is not called.
+     Vocabulary needs at least 60 words.
+   - An example is kept only if its quote really appears in what the learner said.
+   - Scores are clamped to 0–100; the overall score needs at least two scored skills.
+   - Pronunciation is always reported as `unavailable`, because no audio is stored.
+5. The report is saved as `completed`. Quota and server errors are retried up to 3 times; after
+   that, or for errors that will not pass, the report is saved as `failed`.
+
+A job inside the worker runs every minute. It re-queues reports that have waited in `pending` for
+over a minute (for example if Redis was down when the session ended) and marks those older than
+an hour as `failed`.
+
+`GET /progress` uses the last 50 completed reports. A skill's trend compares the average of the
+latest sessions with earlier ones: a change of 3 points or more is `up` or `down`, otherwise
+`steady`. With fewer than two scores the trend is `null`.
 
 ## Running with Docker
 
@@ -157,12 +198,14 @@ docker compose -f docker-compose.yml up --build
 | `redis`   | Queue and short-lived session state   | inside Docker only             |
 | `livekit` | Real-time audio server                | ws://localhost:7880            |
 | `agent`   | LiveKit Agents worker for voice sessions | health on port 8081 inside Docker |
+| `evaluator` | arq worker that writes speaking reports | inside Docker only           |
 | `migrate` | Runs `alembic upgrade head`, then exits | none                         |
 
 The API waits for `migrate` to finish, so the database is always up to date when it starts.
 
 The agent does not reload on file changes (LiveKit removed in-process reload). After changing code
-in `app/realtime/`, run `docker compose restart agent`.
+in `app/realtime/`, run `docker compose restart agent`. The `evaluator` reloads by itself in
+development.
 
 ## Common commands
 
@@ -206,8 +249,10 @@ file; see `.env.example` for the full list.
 | `LIVEKIT_NODE_IP`    | Address LiveKit tells browsers to send audio to           |
 | `LIVEKIT_PUBLIC_URL` | LiveKit address for browsers (`ws://localhost:7880`)      |
 | `LIVEKIT_URL`        | LiveKit address inside Docker; set by docker compose      |
-| `GEMINI_API_KEY`     | Needed by the agent worker for speech and the chat model  |
+| `REDIS_URL`          | Redis for the evaluation queue; set by docker compose     |
+| `GEMINI_API_KEY`     | Needed by the agent and the evaluator                     |
 | `GEMINI_LLM_MODEL`, `GEMINI_STT_MODEL`, `GEMINI_TTS_MODEL` | Model names, with low-latency defaults |
+| `GEMINI_EVAL_MODEL`  | Model that judges grammar, vocabulary and coherence (default `gemini-3.5-flash`) |
 | `AGENT_IDLE_PROCESSES` | Warm job processes the worker keeps ready (default 1)   |
 
 ## Manual voice test
@@ -230,7 +275,9 @@ docker compose exec api python -m app.devtools.voice_test report <session-id>
 ```
 
 The report lists every message, the number of learner segments, the learner's share of talk time,
-any overlapping member lines, and the usage that was recorded.
+any overlapping member lines, the usage that was recorded, the learner's segments exactly as
+speech-to-text heard them, and the evaluation once the evaluator has written it (about 10 seconds
+after the end).
 
 ## API errors
 
