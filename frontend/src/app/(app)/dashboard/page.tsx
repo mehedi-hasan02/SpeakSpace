@@ -1,0 +1,41 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { PageHeader } from "@/components/app/page-header";
+import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
+import { SessionTable } from "@/components/dashboard/session-table";
+import { StartSessionCard } from "@/components/dashboard/start-session-card";
+import { SummaryCards } from "@/components/dashboard/summary-cards";
+import { backend } from "@/lib/api/server";
+import type { Community, PracticeSession, ReportSummary } from "@/lib/api/types";
+
+export const metadata: Metadata = { title: "Dashboard" };
+
+async function DashboardContent() {
+  const [communities, sessions, reports] = await Promise.all([
+    backend<Community[]>("/communities"),
+    backend<PracticeSession[]>("/sessions"),
+    backend<ReportSummary[]>("/reports?limit=100"),
+  ]);
+  const openSession = sessions.find(
+    (session) => session.status === "created" || session.status === "active",
+  );
+  return (
+    <div className="space-y-6">
+      <SummaryCards sessions={sessions} reports={reports} />
+      <StartSessionCard communities={communities} openSession={openSession} />
+      <SessionTable sessions={sessions} communities={communities} reports={reports} />
+    </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <>
+      <PageHeader title="Dashboard" description="Practise, then see how your speaking grows." />
+      <Suspense fallback={<DashboardSkeleton />}>
+        <DashboardContent />
+      </Suspense>
+    </>
+  );
+}

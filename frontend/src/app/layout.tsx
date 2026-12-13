@@ -1,16 +1,24 @@
 import type { Metadata } from "next";
+import { Geist } from "next/font/google";
+
+import { Toaster } from "@/components/ui/sonner";
+import { cn } from "@/lib/utils";
+
 import "./globals.css";
 
+const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+
 export const metadata: Metadata = {
-  title: "SpeakSpace",
+  title: { default: "SpeakSpace", template: "%s · SpeakSpace" },
   description: "Practise spoken English in group conversations with AI members.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+    <html lang="en" className={cn("font-sans", geist.variable)}>
+      <body className="min-h-screen bg-muted/40 text-foreground antialiased">
         {children}
+        <Toaster position="top-center" />
       </body>
     </html>
   );
