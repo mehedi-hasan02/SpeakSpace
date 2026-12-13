@@ -6,8 +6,9 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.words import count_words
 from app.modules.sessions.models import PracticeSession, SpeechTranscript
-from app.realtime.teacher import SilentTeacher, count_words, to_segment
+from app.realtime.teacher import SilentTeacher, to_segment
 from tests.helpers import sign_up
 
 ORIGIN = 1_000.0

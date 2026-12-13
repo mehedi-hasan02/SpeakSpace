@@ -1,5 +1,4 @@
 import logging
-import re
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
@@ -7,12 +6,11 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.words import count_words
 from app.db.session import session_scope
 from app.modules.sessions.models import SpeechTranscript
 
 logger = logging.getLogger(__name__)
-
-WORD_PATTERN = re.compile(r"[A-Za-z0-9]+(?:['’][A-Za-z]+)*")
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
@@ -23,10 +21,6 @@ class SpeechSegment:
     start_ms: int
     end_ms: int
     word_count: int
-
-
-def count_words(text: str) -> int:
-    return len(WORD_PATTERN.findall(text))
 
 
 def offset_ms(moment: float, origin: float) -> int:
