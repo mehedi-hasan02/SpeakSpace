@@ -253,7 +253,7 @@ file; see `.env.example` for the full list.
 | `REDIS_URL`          | Redis for the evaluation queue; set by docker compose     |
 | `GEMINI_API_KEY`     | Needed by the agent and the evaluator                     |
 | `GEMINI_LLM_MODEL`, `GEMINI_STT_MODEL`, `GEMINI_TTS_MODEL` | Model names, with low-latency defaults |
-| `GEMINI_EVAL_MODEL`  | Model that judges grammar, vocabulary and coherence (default `gemini-3.5-flash`) |
+| `GEMINI_EVAL_MODEL`  | Model that judges grammar, vocabulary and coherence (default `gemini-3.5-flash-lite`, which fits the free tier) |
 | `AGENT_IDLE_PROCESSES` | Warm job processes the worker keeps ready (default 1)   |
 
 ## Manual voice test
