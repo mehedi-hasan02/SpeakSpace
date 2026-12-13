@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=1440, gt=0)
 
+    REDIS_URL: str = "redis://localhost:6379/0"
+
     LIVEKIT_URL: str = "ws://localhost:7880"
     LIVEKIT_PUBLIC_URL: str = "ws://localhost:7880"
     LIVEKIT_API_KEY: str

@@ -10,6 +10,7 @@ x-backend: &backend
     DB_HOST: db
     DB_PORT: "5432"
     LIVEKIT_URL: ws://livekit:7880
+    REDIS_URL: redis://redis:6379/0
 
 services:
   db:
@@ -75,6 +76,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     healthcheck:
@@ -94,6 +97,8 @@ services:
     restart: unless-stopped
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       livekit:
         condition: service_healthy
