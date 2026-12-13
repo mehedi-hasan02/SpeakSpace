@@ -22,3 +22,5 @@ next-env.d.ts
 .vscode/*
 !.vscode/settings.json
 .idea/
+
+kokoro/.cache/
