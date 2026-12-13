@@ -32,6 +32,10 @@ def stream_path(model: str) -> str:
     return f"/models/{model}:streamGenerateContent"
 
 
+def generate_path(model: str) -> str:
+    return f"/models/{model}:generateContent"
+
+
 async def raise_for_error(response: httpx.Response) -> None:
     if response.status_code == 200:
         return

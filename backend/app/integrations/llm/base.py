@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 
 @dataclass
@@ -20,3 +20,12 @@ class LLMProvider(Protocol):
     def stream(
         self, system: str, prompt: str, max_tokens: int
     ) -> AsyncIterator[str]: ...
+
+
+class JSONModel(Protocol):
+    model: str
+    usage: TokenUsage
+
+    async def generate_json(
+        self, system: str, prompt: str, schema: dict[str, Any]
+    ) -> dict[str, Any]: ...

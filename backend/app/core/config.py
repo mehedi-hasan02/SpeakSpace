@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     GEMINI_LLM_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_STT_MODEL: str = "gemini-3.5-transcribe-live"
     GEMINI_TTS_MODEL: str = "gemini-3.8-flash-lite-tts"
+    GEMINI_EVAL_MODEL: str = "gemini-3.5-flash"
 
     @property
     def DATABASE_URL(self) -> URL:
