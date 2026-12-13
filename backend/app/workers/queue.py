@@ -45,3 +45,17 @@ class ArqEvaluationQueue:
                 "Could not queue the evaluation of %s; the sweep will retry",
                 session_id,
             )
+
+
+async def queue_evaluation(session_id: uuid.UUID) -> None:
+    try:
+        pool = await open_pool()
+    except Exception:
+        logger.exception(
+            "Could not reach Redis to evaluate %s; the sweep will retry", session_id
+        )
+        return
+    try:
+        await ArqEvaluationQueue(pool).enqueue_evaluation(session_id)
+    finally:
+        await pool.aclose()

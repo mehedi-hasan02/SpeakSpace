@@ -1,0 +1,310 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from arq import Retry
+from httpx import AsyncClient
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.integrations.gemini.api import GeminiError
+from app.integrations.gemini.structured import GeminiFormatError
+from app.integrations.llm.base import TokenUsage
+from app.modules.reports.models import ReportStatus, SessionReport
+from app.modules.reports.repositories import ReportRepository
+from app.modules.sessions.models import (
+    Message,
+    PracticeSession,
+    SessionStatus,
+    Speaker,
+    SpeechTranscript,
+)
+from app.realtime.store import ConversationStore
+from app.workers.evaluator import (
+    GAVE_UP_MESSAGE,
+    MAX_TRIES,
+    requeue_pending,
+    run_evaluation,
+)
+from tests.conftest import FakeEvaluationQueue
+from tests.helpers import add_practice_session, scope_for, sign_up
+
+LEARNER_LINES = [
+    "I have been working on the payment service for about two years now.",
+    "We was using Postgres and Redis, and the hardest part is the scaling.",
+    "I think our team should write more tests before every release.",
+    "Next quarter we plan to split the service into smaller pieces.",
+    "Honestly I enjoy the code reviews because I learn a lot from them.",
+    "My manager wants us to measure latency for every endpoint we own.",
+    "Last month we had an outage, and it taught us to add better alerts.",
+    "I would like to lead a small project next year if I get the chance.",
+]
+
+ANSWER: dict[str, Any] = {
+    "grammar": {
+        "score": 66,
+        "summary": "Mostly accurate, some agreement slips.",
+        "examples": [
+            {
+                "quote": "We was using",
+                "issue": "Agreement",
+                "suggestion": "We were using",
+            }
+        ],
+    },
+    "vocabulary": {"score": 74, "summary": "Good work words.", "examples": []},
+    "coherence": {"score": 81, "summary": "Clear answers.", "examples": []},
+    "summary": "Clear and on topic.",
+    "strengths": ["Stays on topic"],
+    "next_steps": ["Check was and were"],
+}
+
+
+class FakeJudge:
+    def __init__(self, answer: dict[str, Any], error: Exception | None = None):
+        self.model = "gemini-3.5-flash"
+        self.usage = TokenUsage()
+        self.answer = answer
+        self.error = error
+        self.calls = 0
+
+    async def generate_json(
+        self, system: str, prompt: str, schema: dict[str, Any]
+    ) -> dict[str, Any]:
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return self.answer
+
+
+async def ended_session_with_speech(
+    client: AsyncClient, db_session: AsyncSession, lines: list[str]
+) -> PracticeSession:
+    headers = await sign_up(client)
+    practice_session = await add_practice_session(
+        client, db_session, headers, status=SessionStatus.ENDED
+    )
+    for index, text in enumerate(lines):
+        start = index * 12_000
+        db_session.add_all(
+            [
+                Message(
+                    session_id=practice_session.id,
+                    speaker=Speaker.MEMBER,
+                    speaker_name="Alex",
+                    text=f"Question {index}?",
+                    start_ms=start,
+                    end_ms=start + 3_000,
+                ),
+                SpeechTranscript(
+                    session_id=practice_session.id,
+                    text=text,
+                    start_ms=start + 4_000,
+                    end_ms=start + 10_000,
+                    word_count=len(text.split()),
+                ),
+            ]
+        )
+    await ReportRepository(db_session).add_pending(
+        practice_session.id, practice_session.user_id
+    )
+    await db_session.flush()
+    return practice_session
+
+
+async def report_for(db_session: AsyncSession, session_id: uuid.UUID) -> SessionReport:
+    report = await db_session.scalar(
+        select(SessionReport)
+        .where(SessionReport.session_id == session_id)
+        .execution_options(populate_existing=True)
+    )
+    assert report is not None
+    return report
+
+
+async def test_store_finish_adds_a_pending_report_for_an_ended_session(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers = await sign_up(client)
+    practice_session = await add_practice_session(client, db_session, headers)
+    store = ConversationStore(practice_session.id, scope_for(db_session))
+
+    needs_evaluation = await store.finish(SessionStatus.ENDED, {"llm": {}})
+
+    assert needs_evaluation is True
+    report = await report_for(db_session, practice_session.id)
+    assert report.status is ReportStatus.PENDING
+    assert report.user_id == practice_session.user_id
+
+
+async def test_store_finish_does_not_evaluate_a_failed_session(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers = await sign_up(client)
+    practice_session = await add_practice_session(client, db_session, headers)
+    store = ConversationStore(practice_session.id, scope_for(db_session))
+
+    assert await store.finish(SessionStatus.FAILED, {}) is False
+    assert await db_session.scalar(select(SessionReport)) is None
+
+
+async def test_store_finish_after_the_api_ended_the_session_keeps_one_report(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    practice_session = await ended_session_with_speech(client, db_session, [])
+    store = ConversationStore(practice_session.id, scope_for(db_session))
+
+    assert await store.finish(SessionStatus.ENDED, {}) is True
+    reports = (await db_session.scalars(select(SessionReport))).all()
+    assert len(reports) == 1
+
+
+async def test_evaluation_saves_scores_metrics_and_feedback(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+    judge = FakeJudge(ANSWER)
+
+    status = await run_evaluation(practice_session.id, judge, 1, scope_for(db_session))
+
+    assert status is ReportStatus.COMPLETED
+    report = await report_for(db_session, practice_session.id)
+    assert report.status is ReportStatus.COMPLETED
+    assert (report.grammar_score, report.vocabulary_score) == (66, 74)
+    assert report.coherence_score == 81
+    assert report.fluency_score is not None
+    assert report.overall_score is not None
+    assert report.metrics["learner_turns"] == 8
+    assert report.metrics["median_reply_delay_seconds"] == 1.0
+    grammar = report.feedback["skills"]["grammar"]
+    assert grammar["examples"][0]["quote"] == "We was using"
+    assert report.model == "gemini-3.5-flash"
+    assert report.completed_at is not None
+
+
+async def test_session_without_speech_is_completed_with_no_scores(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    practice_session = await ended_session_with_speech(client, db_session, [])
+    judge = FakeJudge(ANSWER)
+
+    status = await run_evaluation(practice_session.id, judge, 1, scope_for(db_session))
+
+    report = await report_for(db_session, practice_session.id)
+    assert status is ReportStatus.COMPLETED
+    assert judge.calls == 0
+    assert report.overall_score is None
+    assert report.grammar_score is None
+    assert report.fluency_score is None
+    assert report.metrics["learner_words"] == 0
+
+
+async def test_finished_or_missing_reports_are_not_evaluated_again(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+    judge = FakeJudge(ANSWER)
+    await run_evaluation(practice_session.id, judge, 1, scope_for(db_session))
+
+    again = await run_evaluation(practice_session.id, judge, 1, scope_for(db_session))
+    missing = await run_evaluation(uuid.uuid4(), judge, 1, scope_for(db_session))
+
+    assert again is None
+    assert missing is None
+    assert judge.calls == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [GeminiError(429, "quota"), GeminiError(503, "busy"), GeminiFormatError("bad")],
+)
+async def test_passing_errors_are_retried_before_the_last_try(
+    client: AsyncClient, db_session: AsyncSession, error: Exception
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+
+    with pytest.raises(Retry):
+        await run_evaluation(
+            practice_session.id, FakeJudge({}, error), 1, scope_for(db_session)
+        )
+
+    report = await report_for(db_session, practice_session.id)
+    assert report.status is ReportStatus.PENDING
+
+
+async def test_last_try_marks_the_report_failed(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+    judge = FakeJudge({}, GeminiError(429, "quota"))
+
+    status = await run_evaluation(
+        practice_session.id, judge, MAX_TRIES, scope_for(db_session)
+    )
+
+    report = await report_for(db_session, practice_session.id)
+    assert status is ReportStatus.FAILED
+    assert report.status is ReportStatus.FAILED
+    assert report.error == "Gemini returned 429: quota"
+
+
+async def test_errors_that_will_not_pass_fail_at_once(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+    judge = FakeJudge({}, GeminiError(400, "model not found"))
+
+    status = await run_evaluation(practice_session.id, judge, 1, scope_for(db_session))
+
+    assert status is ReportStatus.FAILED
+
+
+async def test_sweep_requeues_waiting_reports_and_gives_up_on_old_ones(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers = await sign_up(client)
+    now = datetime.now(UTC)
+    ages = {"fresh": timedelta(seconds=10), "waiting": timedelta(minutes=5)}
+    ages["stuck"] = timedelta(hours=2)
+    sessions: dict[str, uuid.UUID] = {}
+    community_id: uuid.UUID | None = None
+    for name, age in ages.items():
+        practice_session = await add_practice_session(
+            client,
+            db_session,
+            headers,
+            status=SessionStatus.ENDED,
+            community_id=community_id,
+        )
+        community_id = practice_session.community_id
+        sessions[name] = practice_session.id
+        await ReportRepository(db_session).add_pending(
+            practice_session.id, practice_session.user_id
+        )
+        await db_session.execute(
+            update(SessionReport)
+            .where(SessionReport.session_id == practice_session.id)
+            .values(created_at=now - age)
+        )
+    queue = FakeEvaluationQueue()
+
+    requeued = await requeue_pending(db_session, queue, now)
+
+    assert requeued == [sessions["waiting"]]
+    assert queue.session_ids == [sessions["waiting"]]
+    stuck = await report_for(db_session, sessions["stuck"])
+    assert stuck.status is ReportStatus.FAILED
+    assert stuck.error == GAVE_UP_MESSAGE
+    fresh = await report_for(db_session, sessions["fresh"])
+    assert fresh.status is ReportStatus.PENDING

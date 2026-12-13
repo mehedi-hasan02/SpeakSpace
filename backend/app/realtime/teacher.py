@@ -1,18 +1,12 @@
 import logging
 import uuid
-from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.core.words import count_words
-from app.db.session import session_scope
+from app.db.session import SessionFactory, session_scope
 from app.modules.sessions.models import SpeechTranscript
 
 logger = logging.getLogger(__name__)
-
-SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
 @dataclass(frozen=True)

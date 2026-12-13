@@ -4,6 +4,8 @@ from typing import Any
 
 import httpx
 
+from app.core.config import get_settings
+
 GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta"
 RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 SSE_DATA_PREFIX = "data: "
@@ -18,6 +20,13 @@ class GeminiError(Exception):
     @property
     def retryable(self) -> bool:
         return self.status_code in RETRYABLE_STATUS_CODES
+
+
+def gemini_api_key() -> str:
+    key = get_settings().GEMINI_API_KEY
+    if key is None or not key.get_secret_value():
+        raise RuntimeError("GEMINI_API_KEY is not set.")
+    return key.get_secret_value()
 
 
 def gemini_client(api_key: str, timeout_seconds: float = 30.0) -> httpx.AsyncClient:

@@ -61,9 +61,10 @@ def test_learner_is_called_by_first_name() -> None:
     assert first_name("   ") == "there"
 
 
-def test_worker_process_can_map_every_model_on_its_own() -> None:
+@pytest.mark.parametrize("module", ["app.realtime.worker", "app.workers.evaluator"])
+def test_worker_process_can_map_every_model_on_its_own(module: str) -> None:
     script = (
-        "import app.realtime.worker; "
+        f"import {module}; "
         "from sqlalchemy.orm import configure_mappers; "
         "configure_mappers()"
     )

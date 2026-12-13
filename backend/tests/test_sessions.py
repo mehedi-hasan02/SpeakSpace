@@ -6,7 +6,7 @@ from typing import Any
 import jwt
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +14,9 @@ from app.core.config import get_settings
 from app.core.exceptions.errors import UpstreamError
 from app.integrations.livekit.dependencies import get_room_gateway
 from app.main import app
+from app.modules.reports.models import ReportStatus, SessionReport
 from app.modules.sessions.models import Message, PracticeSession, Speaker
+from tests.conftest import FakeEvaluationQueue
 from tests.helpers import create_community, sign_up
 
 
@@ -216,6 +218,29 @@ async def test_end_session_closes_the_room_once(
     assert first.json()["ended_at"] is not None
     assert second.json()["ended_at"] == first.json()["ended_at"]
     assert rooms.deleted == [session["room_name"]]
+
+
+async def test_ending_a_session_queues_one_evaluation(
+    client: AsyncClient,
+    rooms: FakeRoomGateway,
+    evaluations: FakeEvaluationQueue,
+    db_session: AsyncSession,
+) -> None:
+    headers = await sign_up(client)
+    community_id = await create_techtalk(client, headers)
+    session = await start_session(client, headers, community_id)
+    end_url = f"/api/v1/sessions/{session['id']}/end"
+
+    await client.post(end_url, headers=headers)
+    await client.post(end_url, headers=headers)
+
+    session_id = uuid.UUID(session["id"])
+    assert evaluations.session_ids == [session_id]
+    report = await db_session.scalar(
+        select(SessionReport).where(SessionReport.session_id == session_id)
+    )
+    assert report is not None
+    assert report.status is ReportStatus.PENDING
 
 
 async def test_end_session_still_ends_when_voice_server_is_down(

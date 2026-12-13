@@ -1,6 +1,13 @@
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.session import SessionFactory
+from app.modules.sessions.models import PracticeSession, SessionStatus
 
 DEFAULT_PASSWORD = "speak-english-daily"
 
@@ -59,3 +66,45 @@ async def create_community(
     assert response.status_code == 201, response.text
     body: dict[str, Any] = response.json()
     return body
+
+
+def scope_for(db_session: AsyncSession) -> SessionFactory:
+    @asynccontextmanager
+    async def test_session_scope() -> AsyncIterator[AsyncSession]:
+        yield db_session
+        await db_session.flush()
+
+    return test_session_scope
+
+
+async def current_user_id(client: AsyncClient, headers: dict[str, str]) -> uuid.UUID:
+    response = await client.get("/api/v1/auth/me", headers=headers)
+    return uuid.UUID(response.json()["id"])
+
+
+async def add_practice_session(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    headers: dict[str, str],
+    status: SessionStatus = SessionStatus.ACTIVE,
+    community_id: uuid.UUID | None = None,
+) -> PracticeSession:
+    if community_id is None:
+        community = await client.post(
+            "/api/v1/communities/from-template",
+            headers=headers,
+            json={"template_key": "techtalk"},
+        )
+        community_id = uuid.UUID(community.json()["id"])
+    session_id = uuid.uuid4()
+    practice_session = PracticeSession(
+        id=session_id,
+        user_id=await current_user_id(client, headers),
+        community_id=community_id,
+        room_name=f"session-{session_id}",
+        planned_minutes=10,
+        status=status,
+    )
+    db_session.add(practice_session)
+    await db_session.flush()
+    return practice_session

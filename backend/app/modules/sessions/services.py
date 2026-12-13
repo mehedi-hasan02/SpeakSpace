@@ -13,6 +13,7 @@ from app.core.exceptions.errors import (
 from app.integrations.livekit.base import RoomGateway
 from app.integrations.livekit.tokens import JoinToken, create_join_token
 from app.modules.communities.services import CommunityService
+from app.modules.reports.repositories import ReportRepository
 from app.modules.sessions.models import (
     MIN_MEMBERS_PER_SESSION,
     PracticeSession,
@@ -21,6 +22,7 @@ from app.modules.sessions.models import (
 from app.modules.sessions.repositories import SessionRepository
 from app.modules.sessions.schemas import SessionCreate
 from app.modules.users.models import User
+from app.workers.queue import EvaluationQueue
 
 logger = logging.getLogger(__name__)
 
@@ -40,11 +42,15 @@ class SessionService:
         communities: CommunityService,
         rooms: RoomGateway,
         settings: Settings,
+        reports: ReportRepository,
+        evaluations: EvaluationQueue,
     ) -> None:
         self.repo = repo
         self.communities = communities
         self.rooms = rooms
         self.settings = settings
+        self.reports = reports
+        self.evaluations = evaluations
 
     async def list_owned(self, owner: User) -> list[PracticeSession]:
         return await self.repo.list_for_owner(owner.id)
@@ -105,6 +111,8 @@ class SessionService:
         practice_session.status = SessionStatus.ENDED
         practice_session.ended_at = datetime.now(UTC)
         await self.repo.save(practice_session)
+        await self.reports.add_pending(practice_session.id, owner.id)
+        await self.evaluations.enqueue_evaluation(practice_session.id)
         try:
             await self.rooms.delete_room(practice_session.room_name)
         except UpstreamError:

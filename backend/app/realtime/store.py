@@ -7,10 +7,10 @@ from typing import Any
 from sqlalchemy import select, update
 
 from app.db.all_models import Community, Message, PracticeSession, User
-from app.db.session import session_scope
+from app.db.session import SessionFactory, session_scope
+from app.modules.reports.repositories import ReportRepository
 from app.modules.sessions.models import OPEN_STATUSES, SessionStatus, Speaker
 from app.realtime.personas import CommunityContext, MemberPersona
-from app.realtime.teacher import SessionFactory
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +122,7 @@ class ConversationStore:
         except Exception:
             logger.exception("Could not save a message for %s", self.session_id)
 
-    async def finish(self, status: SessionStatus, usage: dict[str, Any]) -> None:
+    async def finish(self, status: SessionStatus, usage: dict[str, Any]) -> bool:
         async with self.session_factory() as db:
             await db.execute(
                 update(PracticeSession)
@@ -132,8 +132,15 @@ class ConversationStore:
                 )
                 .values(status=status, ended_at=datetime.now(UTC))
             )
-            await db.execute(
-                update(PracticeSession)
-                .where(PracticeSession.id == self.session_id)
-                .values(usage=usage)
-            )
+            final_status, user_id = (
+                await db.execute(
+                    update(PracticeSession)
+                    .where(PracticeSession.id == self.session_id)
+                    .values(usage=usage)
+                    .returning(PracticeSession.status, PracticeSession.user_id)
+                )
+            ).one()
+            if final_status is not SessionStatus.ENDED:
+                return False
+            await ReportRepository(db).add_pending(self.session_id, user_id)
+            return True

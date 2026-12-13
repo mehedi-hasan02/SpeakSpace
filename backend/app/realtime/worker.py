@@ -21,6 +21,7 @@ from livekit.plugins import silero
 from livekit.plugins.google.beta import GeminiSTT
 
 from app.core.config import get_settings
+from app.integrations.gemini.api import gemini_api_key
 from app.integrations.gemini.llm import GeminiLLM
 from app.integrations.gemini.tts import GeminiTTS
 from app.integrations.llm.base import LLMProvider
@@ -29,6 +30,7 @@ from app.realtime.conversation import Conversation, ConversationAgent
 from app.realtime.personas import delivery_style
 from app.realtime.store import ConversationStore
 from app.realtime.teacher import SilentTeacher
+from app.workers.queue import queue_evaluation
 
 logger = logging.getLogger(__name__)
 
@@ -49,13 +51,6 @@ def usage_report(usage: AgentSessionUsage, llm_provider: LLMProvider) -> dict[st
             "output_tokens": llm_provider.usage.output_tokens,
         },
     }
-
-
-def gemini_api_key() -> str:
-    key = get_settings().GEMINI_API_KEY
-    if key is None or not key.get_secret_value():
-        raise RuntimeError("GEMINI_API_KEY is not set.")
-    return key.get_secret_value()
 
 
 def prewarm(proc: JobProcess) -> None:
@@ -151,7 +146,11 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
         await conversation.stop()
         failed = CloseReason.ERROR in close_reasons
         status = SessionStatus.FAILED if failed else SessionStatus.ENDED
-        await store.finish(status, usage_report(session.usage, llm_provider))
+        needs_evaluation = await store.finish(
+            status, usage_report(session.usage, llm_provider)
+        )
+        if needs_evaluation:
+            await queue_evaluation(session_id)
         await llm_provider.aclose()
         await tts.aclose()
         logger.info("Session %s finished as %s", session_id, status)

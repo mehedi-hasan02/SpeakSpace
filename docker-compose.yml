@@ -115,6 +115,24 @@ services:
       retries: 5
       start_period: 20s
 
+  evaluator:
+    <<: *backend
+    command: ["arq", "app.workers.evaluator.WorkerSettings"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "arq", "--check", "app.workers.evaluator.WorkerSettings"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
 volumes:
   db-data:
   redis-data:

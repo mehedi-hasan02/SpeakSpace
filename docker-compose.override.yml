@@ -20,3 +20,7 @@ services:
 
   agent:
     <<: *backend-dev
+
+  evaluator:
+    <<: *backend-dev
+    command: ["arq", "--watch", "app", "app.workers.evaluator.WorkerSettings"]

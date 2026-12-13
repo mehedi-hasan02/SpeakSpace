@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import AsyncIterator
 
 import pytest
@@ -10,9 +11,18 @@ from app.core.config import get_settings
 from app.db.all_models import Base
 from app.db.session import get_session
 from app.main import app
+from app.workers.dependencies import get_evaluation_queue
 
 settings = get_settings()
 TEST_DATABASE = f"{settings.DB_NAME}_test"
+
+
+class FakeEvaluationQueue:
+    def __init__(self) -> None:
+        self.session_ids: list[uuid.UUID] = []
+
+    async def enqueue_evaluation(self, session_id: uuid.UUID) -> None:
+        self.session_ids.append(session_id)
 
 
 async def recreate_test_database() -> None:
@@ -58,7 +68,14 @@ async def db_session(test_engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture
-async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
+def evaluations() -> FakeEvaluationQueue:
+    return FakeEvaluationQueue()
+
+
+@pytest.fixture
+async def client(
+    db_session: AsyncSession, evaluations: FakeEvaluationQueue
+) -> AsyncIterator[AsyncClient]:
     async def use_test_session() -> AsyncIterator[AsyncSession]:
         try:
             yield db_session
@@ -69,6 +86,7 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
             raise
 
     app.dependency_overrides[get_session] = use_test_session
+    app.dependency_overrides[get_evaluation_queue] = lambda: evaluations
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as http:
         yield http
