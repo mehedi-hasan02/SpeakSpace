@@ -20,6 +20,7 @@ from app.integrations.gemini.api import (
     stream_chunks,
     stream_path,
 )
+from app.integrations.line_stream import WholeLineStream
 
 SAMPLE_RATE = 24000
 NUM_CHANNELS = 1
@@ -99,7 +100,7 @@ class GeminiTTS(tts.TTS[None]):
         await self.client.aclose()
 
 
-class GeminiSynthesizeStream(tts.SynthesizeStream):
+class GeminiSynthesizeStream(WholeLineStream):
     def __init__(
         self, *, gemini_tts: GeminiTTS, conn_options: APIConnectOptions
     ) -> None:
@@ -107,13 +108,6 @@ class GeminiSynthesizeStream(tts.SynthesizeStream):
         self.gemini_tts = gemini_tts
         self.voice = gemini_tts.voice
         self.style = gemini_tts.style
-
-    async def read_text(self) -> str:
-        parts: list[str] = []
-        async for data in self._input_ch:
-            if isinstance(data, str):
-                parts.append(data)
-        return " ".join("".join(parts).split())
 
     async def _run(self, output_emitter: tts.AudioEmitter) -> None:
         text = await self.read_text()
