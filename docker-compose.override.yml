@@ -31,8 +31,6 @@ services:
       target: dev
     image: speakspace-web-dev
     volumes:
-      - ./frontend/src:/app/src
-      - ./frontend/public:/app/public
-      - ./frontend/next.config.ts:/app/next.config.ts
-      - ./frontend/tsconfig.json:/app/tsconfig.json
-      - ./frontend/eslint.config.mjs:/app/eslint.config.mjs
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next

@@ -79,9 +79,10 @@ Kokoro first (`./kokoro/run.sh`, see `kokoro/README.md`).
 docker compose up -d --build
 ```
 
-Open http://localhost:3000. In development the `src` folder is mounted into the container and pages
-reload on save. After changing `package.json`, rebuild the image:
-`docker compose up -d --build web`.
+Open http://localhost:3000. In development the whole `frontend` folder is mounted into the
+container and pages reload on save; `node_modules` and `.next` stay in their own Docker volumes.
+After changing `package.json`, rebuild the image and renew those volumes:
+`docker compose up -d --build -V web`.
 
 ## Checks
 
