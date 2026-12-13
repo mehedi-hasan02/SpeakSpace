@@ -7,8 +7,14 @@ from urllib.parse import urlencode
 import httpx
 from sqlalchemy import select
 
-from app.db.all_models import Message, PracticeSession, SpeechTranscript
+from app.db.all_models import (
+    Message,
+    PracticeSession,
+    SessionReport,
+    SpeechTranscript,
+)
 from app.db.session import engine, session_scope
+from app.modules.reports.models import ReportStatus
 from app.modules.sessions.models import Speaker
 
 API_URL = "http://localhost:8000/api/v1"
@@ -99,6 +105,34 @@ def seconds(milliseconds: int) -> str:
     return f"{milliseconds / 1000:6.1f}s"
 
 
+def score_text(score: int | None) -> str:
+    return "  —" if score is None else f"{score:3d}"
+
+
+def evaluation_lines(evaluation: SessionReport | None) -> list[str]:
+    if evaluation is None:
+        return ["Evaluation: none (the session did not end normally)."]
+    lines = [f"Evaluation: {evaluation.status}"]
+    if evaluation.status is ReportStatus.FAILED:
+        lines.append(f"  Error: {evaluation.error}")
+    if evaluation.status is not ReportStatus.COMPLETED:
+        return lines
+    lines.append(f"  overall     {score_text(evaluation.overall_score)}")
+    for skill, detail in evaluation.feedback.get("skills", {}).items():
+        lines.append(
+            f"  {skill:<11} {score_text(detail['score'])}  {detail['summary']}"
+        )
+        for example in detail["examples"]:
+            lines.append(
+                f'      "{example["quote"]}" -> {example["suggestion"]}'
+                f" ({example['issue']})"
+            )
+    lines.append("  pronunciation  unavailable (no audio is stored)")
+    metrics = ", ".join(f"{key}={value}" for key, value in evaluation.metrics.items())
+    lines.append(f"  Metrics: {metrics}")
+    return lines
+
+
 async def report(session_id: uuid.UUID) -> None:
     async with session_scope() as db:
         practice_session = await db.get(PracticeSession, session_id)
@@ -123,6 +157,9 @@ async def report(session_id: uuid.UUID) -> None:
                 )
             ).all()
         )
+        evaluation = await db.scalar(
+            select(SessionReport).where(SessionReport.session_id == session_id)
+        )
 
     planned = practice_session.planned_minutes
     print(f"Status: {practice_session.status}  planned: {planned} min")
@@ -146,6 +183,11 @@ async def report(session_id: uuid.UUID) -> None:
         when = seconds(later.start_ms)
         print(f"  {earlier.speaker_name} and {later.speaker_name} at {when}")
     print(f"Usage: {practice_session.usage}")
+    print("\nLearner segments as speech-to-text heard them:")
+    for segment in segments:
+        print(f"{seconds(segment.start_ms)} {segment.text}")
+    print()
+    print("\n".join(evaluation_lines(evaluation)))
     await engine.dispose()
 
 
