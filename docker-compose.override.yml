@@ -24,3 +24,15 @@ services:
   evaluator:
     <<: *backend-dev
     command: ["arq", "--watch", "app", "app.workers.evaluator.WorkerSettings"]
+
+  web:
+    build:
+      context: ./frontend
+      target: dev
+    image: speakspace-web-dev
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/next.config.ts:/app/next.config.ts
+      - ./frontend/tsconfig.json:/app/tsconfig.json
+      - ./frontend/eslint.config.mjs:/app/eslint.config.mjs

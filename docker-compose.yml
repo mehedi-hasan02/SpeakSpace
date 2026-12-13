@@ -133,6 +133,20 @@ services:
       retries: 3
       start_period: 40s
 
+  web:
+    build:
+      context: ./frontend
+      target: runtime
+    image: speakspace-web
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000/api/v1
+    ports:
+      - "${WEB_HOST_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   db-data:
   redis-data:
