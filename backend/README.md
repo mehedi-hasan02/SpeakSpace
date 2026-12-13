@@ -13,7 +13,7 @@ speaking.
 | Database   | PostgreSQL 17, async SQLAlchemy 2 + asyncpg, Alembic      |
 | Queue      | Redis with arq (session evaluations)                      |
 | Real-time  | LiveKit server (WebRTC audio), LiveKit Agents worker      |
-| AI         | Gemini speech-to-text, chat model and text-to-speech      |
+| AI         | Gemini speech-to-text and chat model; Kokoro voices (local) |
 | Quality    | Ruff (lint and format), mypy (strict), pytest             |
 | Run        | Docker and docker compose                                 |
 
@@ -29,7 +29,8 @@ backend/
 │   ├── integrations/
 │   │   ├── livekit/         rooms, agent dispatch and join tokens
 │   │   ├── llm/             chat model interfaces (streaming and JSON)
-│   │   └── gemini/          Gemini chat model, JSON answers and streaming text-to-speech
+│   │   ├── gemini/          Gemini chat model, JSON answers and streaming text-to-speech
+│   │   └── kokoro/          Kokoro text-to-speech client and member voices
 │   ├── modules/
 │   │   ├── users/           accounts, login, profile and learning preferences
 │   │   ├── communities/     communities and ready-made templates
@@ -120,24 +121,32 @@ room.
 Voice activity detection (Silero) and end-of-turn detection (LiveKit's local `v1-mini` model) run
 inside the worker; both models ship inside their Python packages.
 
-All three AI services use Gemini with one API key:
+Speech-to-text, member lines and the evaluator use Gemini with one API key. Member voices come
+from **Kokoro**, a free open-source voice model that runs on your own machine:
 
 | Job            | Model (default)              | How it is called                                       |
 | -------------- | ---------------------------- | ------------------------------------------------------ |
 | Speech-to-text | `gemini-3.5-transcribe-live` | LiveKit's Gemini STT plugin, verbatim mode             |
 | Member lines   | `gemini-3.5-flash-lite`      | `app/integrations/gemini/llm.py`, minimal thinking     |
-| Text-to-speech | `gemini-3.8-flash-lite-tts`  | `app/integrations/gemini/tts.py`, one streaming request per line |
+| Text-to-speech | Kokoro-82M (`TTS_PROVIDER=kokoro`) | `app/integrations/kokoro/tts.py`, one streaming request per line |
 
-The text-to-speech is our own small LiveKit TTS class because LiveKit's Gemini TTS plugin calls the
-`v1` API, which the TTS models reject, and does not stream. Ours calls `v1beta` with streaming, so a
-line starts playing after about 0.8 seconds.
+On a Mac, Kokoro runs on the GPU outside Docker (see `kokoro/README.md`); start it with
+`./kokoro/run.sh` before a voice session. The agent reaches it at `KOKORO_URL`. If it is not running,
+the session is marked `failed` and the agent log says how to start it. A typical line starts playing
+about 0.2 seconds after it is requested.
 
-Gemini's free tier is too small for a full session: it allows only 10 text-to-speech requests a day
-and about 25 chat requests a minute. Turn on billing for the key before a 10-minute test.
+Each member's Gemini voice name is mapped to a Kokoro voice of the same gender
+(`app/integrations/kokoro/voices.py`), so no data changes; if two members of one session would get
+the same Kokoro voice, the second gets another one. Beginners hear the members a little slower.
 
-If member lines fail with `generate_content_free_tier_requests` in the agent log, Google still counts the
-key's project as free tier for text-to-speech. Check the project at https://ai.dev/rate-limit, or create
-the key inside the project that has billing.
+With Kokoro, a session fits Gemini's free tier: about 40 chat requests for a 10-minute session, one
+speech-to-text stream and one evaluation request. Check your limits at https://ai.dev/rate-limit.
+The free tier may use what is sent to improve Google's products, so use a paid key before real
+learners practise.
+
+Gemini text-to-speech is still available with `TTS_PROVIDER=gemini`. It is our own small streaming
+class, because LiveKit's Gemini TTS plugin calls the `v1` API, which the TTS models reject. Its free
+tier allows only 10 requests a day, so it needs billing.
 
 ## How a session is evaluated
 
@@ -253,12 +262,21 @@ file; see `.env.example` for the full list.
 | `REDIS_URL`          | Redis for the evaluation queue; set by docker compose     |
 | `GEMINI_API_KEY`     | Needed by the agent and the evaluator                     |
 | `GEMINI_LLM_MODEL`, `GEMINI_STT_MODEL`, `GEMINI_TTS_MODEL` | Model names, with low-latency defaults |
+| `TTS_PROVIDER`       | `kokoro` (default, free and local) or `gemini`            |
+| `KOKORO_URL`         | Kokoro server address (default `http://host.docker.internal:8880`) |
 | `GEMINI_EVAL_MODEL`  | Model that judges grammar, vocabulary and coherence (default `gemini-3.5-flash-lite`, which fits the free tier) |
 | `AGENT_IDLE_PROCESSES` | Warm job processes the worker keeps ready (default 1)   |
 
 ## Manual voice test
 
-You need `GEMINI_API_KEY` in `.env` (with billing turned on), a microphone and Chrome.
+You need `GEMINI_API_KEY` in `.env` (the free tier is enough), a microphone and Chrome. Start Kokoro
+in its own terminal first:
+
+```bash
+./kokoro/run.sh
+```
+
+Then:
 
 ```bash
 docker compose up -d --build
@@ -279,6 +297,21 @@ The report lists every message, the number of learner segments, the learner's sh
 any overlapping member lines, the usage that was recorded, the learner's segments exactly as
 speech-to-text heard them, and the evaluation once the evaluator has written it (about 10 seconds
 after the end).
+
+## Scripted learner
+
+To check a whole session without talking yourself, run the learner bot. It signs in as
+`learner-bot@example.com`, starts a TechTalk session of the given length, joins the room and answers
+each member with a scripted line spoken by Kokoro in a third voice. A few lines contain deliberate
+grammar mistakes, so the evaluation has something to find.
+
+```bash
+docker compose exec api python -m app.devtools.learner_bot --minutes 5
+```
+
+It prints each turn, whether the agent closed the room after its wrap-up line and the final session
+status, then the report command. A 5-minute run on an M2 ended cleanly with 13 learner turns, no
+overlapping member lines and a completed evaluation.
 
 ## API errors
 
