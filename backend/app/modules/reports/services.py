@@ -34,14 +34,16 @@ def scores_of(report: SessionReport) -> ScoresResponse:
 
 def report_response(report: SessionReport) -> ReportResponse:
     feedback = report.feedback
+    skills = feedback.get("skills", {})
     return ReportResponse(
         id=report.id,
         session_id=report.session_id,
         status=report.status,
         scores=scores_of(report),
         skills={
-            name: SkillResponse.model_validate(skill)
-            for name, skill in feedback.get("skills", {}).items()
+            skill.value: SkillResponse.model_validate(skills[skill.value])
+            for skill in Skill
+            if skill.value in skills
         },
         pronunciation=PronunciationResponse(),
         summary=feedback.get("summary", ""),

@@ -15,6 +15,7 @@ from app.db.all_models import (
 )
 from app.db.session import engine, session_scope
 from app.modules.reports.models import ReportStatus
+from app.modules.reports.scoring import Skill
 from app.modules.sessions.models import Speaker
 
 API_URL = "http://localhost:8000/api/v1"
@@ -118,7 +119,9 @@ def evaluation_lines(evaluation: SessionReport | None) -> list[str]:
     if evaluation.status is not ReportStatus.COMPLETED:
         return lines
     lines.append(f"  overall     {score_text(evaluation.overall_score)}")
-    for skill, detail in evaluation.feedback.get("skills", {}).items():
+    skills = evaluation.feedback.get("skills", {})
+    for skill in (skill for skill in Skill if skill.value in skills):
+        detail = skills[skill.value]
         lines.append(
             f"  {skill:<11} {score_text(detail['score'])}  {detail['summary']}"
         )
