@@ -6,12 +6,19 @@ import { LEARNER_WAV } from "./paths";
 
 const PASSWORD = "speak-english-daily";
 const LEARNER_AUDIO_SECONDS = 110;
+const DATA_CHANNEL_ERROR = /data ?channel/i;
 
 test("a learner registers, talks with TechTalk, reads the report and sees progress", async ({
   page,
   context,
 }) => {
   await useLearnerAudioAsMicrophone(context, LEARNER_WAV);
+  const dataChannelErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && DATA_CHANNEL_ERROR.test(message.text())) {
+      dataChannelErrors.push(message.text());
+    }
+  });
 
   await test.step("register", async () => {
     await page.goto("/register");
@@ -50,6 +57,7 @@ test("a learner registers, talks with TechTalk, reads the report and sees progre
     await page.getByRole("button", { name: "End session" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
     await expect(page).toHaveURL(/\/report$/);
+    expect(dataChannelErrors).toEqual([]);
 
     const overall = page.getByTestId("overall-score");
     await expect(overall).toHaveText(/^\d+$/, { timeout: 120_000 });

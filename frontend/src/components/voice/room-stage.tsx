@@ -95,11 +95,13 @@ function statusText(
 }
 
 function EndSessionButton({ sessionId, onLeaving }: { sessionId: string; onLeaving: () => void }) {
+  const room = useRoomContext();
   const [ending, startEnding] = useTransition();
 
   function end() {
     onLeaving();
     startEnding(async () => {
+      await room.disconnect();
       await endSession(sessionId);
     });
   }
