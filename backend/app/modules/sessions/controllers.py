@@ -7,6 +7,7 @@ from app.modules.sessions.dependencies import SessionServiceDep
 from app.modules.sessions.models import PracticeSession
 from app.modules.sessions.schemas import (
     JoinResponse,
+    SessionAllowanceResponse,
     SessionCreate,
     SessionDetailResponse,
     SessionResponse,
@@ -30,6 +31,13 @@ async def start_session(
     data: SessionCreate, user: CurrentUserDep, service: SessionServiceDep
 ) -> PracticeSession:
     return await service.start(data, user)
+
+
+@sessions_router.get("/allowance", response_model=SessionAllowanceResponse)
+async def get_session_allowance(
+    user: CurrentUserDep, service: SessionServiceDep
+) -> SessionAllowanceResponse:
+    return await service.allowance(user)
 
 
 @sessions_router.get("/{session_id}", response_model=SessionDetailResponse)

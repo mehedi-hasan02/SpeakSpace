@@ -40,6 +40,13 @@ class SessionDetailResponse(SessionResponse):
     messages: list[MessageResponse]
 
 
+class SessionAllowanceResponse(BaseModel):
+    limit: int | None
+    used: int
+    remaining: int | None
+    available_at: datetime | None
+
+
 class JoinResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

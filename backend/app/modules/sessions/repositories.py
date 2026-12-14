@@ -1,10 +1,11 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.modules.sessions.models import OPEN_STATUSES, PracticeSession
+from app.modules.sessions.models import OPEN_STATUSES, PracticeSession, SessionStatus
 
 
 class SessionRepository:
@@ -35,6 +36,20 @@ class SessionRepository:
             PracticeSession.status.in_(OPEN_STATUSES),
         )
         return await self.session.scalar(stmt.limit(1)) is not None
+
+    async def start_times_since(
+        self, owner_id: uuid.UUID, since: datetime
+    ) -> list[datetime]:
+        stmt = (
+            select(PracticeSession.created_at)
+            .where(
+                PracticeSession.user_id == owner_id,
+                PracticeSession.created_at > since,
+                PracticeSession.status != SessionStatus.FAILED,
+            )
+            .order_by(PracticeSession.created_at)
+        )
+        return list((await self.session.scalars(stmt)).all())
 
     async def add(self, practice_session: PracticeSession) -> PracticeSession:
         self.session.add(practice_session)

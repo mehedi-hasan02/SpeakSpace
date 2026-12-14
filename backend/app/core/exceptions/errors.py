@@ -61,6 +61,11 @@ class BusinessRuleError(AppError):
     code = "BUSINESS_RULE"
 
 
+class TooManyRequestsError(AppError):
+    status_code = 429
+    code = "TOO_MANY_REQUESTS"
+
+
 class UpstreamError(AppError):
     status_code = 503
     code = "UPSTREAM_UNAVAILABLE"

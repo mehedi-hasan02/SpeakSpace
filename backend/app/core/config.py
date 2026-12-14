@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     LIVEKIT_AGENT_NAME: str = "speakspace-conversation"
     LIVEKIT_JOIN_TOKEN_MINUTES: int = Field(default=5, gt=0)
     AGENT_IDLE_PROCESSES: int = Field(default=1, ge=0)
+    DAILY_SESSION_LIMIT: int = Field(default=3, ge=0)
 
     GEMINI_API_KEY: SecretStr | None = None
     GEMINI_LLM_MODEL: str = "gemini-3.5-flash-lite"

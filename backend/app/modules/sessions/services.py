@@ -1,13 +1,15 @@
 import json
 import logging
+import math
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.exceptions.errors import (
     BusinessRuleError,
     ConflictError,
     NotFoundError,
+    TooManyRequestsError,
     UpstreamError,
 )
 from app.integrations.livekit.base import RoomGateway
@@ -20,11 +22,13 @@ from app.modules.sessions.models import (
     SessionStatus,
 )
 from app.modules.sessions.repositories import SessionRepository
-from app.modules.sessions.schemas import SessionCreate
+from app.modules.sessions.schemas import SessionAllowanceResponse, SessionCreate
 from app.modules.users.models import User
 from app.workers.queue import EvaluationQueue
 
 logger = logging.getLogger(__name__)
+
+SESSION_LIMIT_WINDOW = timedelta(hours=24)
 
 
 def room_name_for(session_id: uuid.UUID) -> str:
@@ -33,6 +37,15 @@ def room_name_for(session_id: uuid.UUID) -> str:
 
 def learner_identity(user_id: uuid.UUID) -> str:
     return f"user-{user_id}"
+
+
+def wait_text(seconds: float) -> str:
+    hours, minutes = divmod(max(1, math.ceil(seconds / 60)), 60)
+    if hours and minutes:
+        return f"{hours} h {minutes} min"
+    if hours:
+        return f"{hours} h"
+    return f"{minutes} min"
 
 
 class SessionService:
@@ -65,6 +78,24 @@ class SessionService:
             raise NotFoundError("Session", session_id)
         return practice_session
 
+    async def allowance(self, owner: User) -> SessionAllowanceResponse:
+        limit = self.settings.DAILY_SESSION_LIMIT
+        now = datetime.now(UTC)
+        since = now - SESSION_LIMIT_WINDOW
+        started = await self.repo.start_times_since(owner.id, since)
+        used = len(started)
+        if limit == 0:
+            return SessionAllowanceResponse(
+                limit=None, used=used, remaining=None, available_at=None
+            )
+        remaining = max(0, limit - used)
+        available_at = (
+            started[used - limit] + SESSION_LIMIT_WINDOW if remaining == 0 else None
+        )
+        return SessionAllowanceResponse(
+            limit=limit, used=used, remaining=remaining, available_at=available_at
+        )
+
     async def start(self, data: SessionCreate, owner: User) -> PracticeSession:
         community = await self.communities.get(data.community_id, owner)
         if len(community.members) < MIN_MEMBERS_PER_SESSION:
@@ -76,6 +107,18 @@ class SessionService:
             raise ConflictError(
                 "Finish your current session before starting a new one.",
                 code="SESSION_ALREADY_OPEN",
+            )
+        allowance = await self.allowance(owner)
+        if allowance.available_at is not None:
+            wait = (allowance.available_at - datetime.now(UTC)).total_seconds()
+            raise TooManyRequestsError(
+                f"You have used your {allowance.limit} practice sessions for the last "
+                f"24 hours. Your next session opens in {wait_text(wait)}.",
+                code="DAILY_SESSION_LIMIT",
+                details={
+                    "limit": allowance.limit,
+                    "available_at": allowance.available_at.isoformat(),
+                },
             )
 
         session_id = uuid.uuid4()
