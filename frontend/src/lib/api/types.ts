@@ -57,6 +57,13 @@ export type PracticeSession = {
   created_at: string;
 };
 
+export type SessionAllowance = {
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  available_at: string | null;
+};
+
 export type Message = {
   id: string;
   speaker: "user" | "member";

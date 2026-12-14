@@ -6,16 +6,23 @@ import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { SessionTable } from "@/components/dashboard/session-table";
 import { StartSessionCard } from "@/components/dashboard/start-session-card";
 import { SummaryCards } from "@/components/dashboard/summary-cards";
+import { allowanceNotice } from "@/lib/allowance";
 import { backend } from "@/lib/api/server";
-import type { Community, PracticeSession, ReportSummary } from "@/lib/api/types";
+import type {
+  Community,
+  PracticeSession,
+  ReportSummary,
+  SessionAllowance,
+} from "@/lib/api/types";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 async function DashboardContent() {
-  const [communities, sessions, reports] = await Promise.all([
+  const [communities, sessions, reports, allowance] = await Promise.all([
     backend<Community[]>("/communities"),
     backend<PracticeSession[]>("/sessions"),
     backend<ReportSummary[]>("/reports?limit=100"),
+    backend<SessionAllowance>("/sessions/allowance"),
   ]);
   const openSession = sessions.find(
     (session) => session.status === "created" || session.status === "active",
@@ -23,7 +30,11 @@ async function DashboardContent() {
   return (
     <div className="space-y-6">
       <SummaryCards sessions={sessions} reports={reports} />
-      <StartSessionCard communities={communities} openSession={openSession} />
+      <StartSessionCard
+        communities={communities}
+        openSession={openSession}
+        allowance={allowanceNotice(allowance, new Date())}
+      />
       <SessionTable sessions={sessions} communities={communities} reports={reports} />
     </div>
   );

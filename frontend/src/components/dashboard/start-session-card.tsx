@@ -1,11 +1,13 @@
 "use client";
 
+import { ClockIcon } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { createFromTemplate } from "@/app/(app)/communities/actions";
 import { startSession } from "@/app/(app)/sessions/actions";
 import { FormAlert } from "@/components/forms/form-alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -17,12 +19,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { IDLE } from "@/lib/action-state";
+import type { AllowanceNotice } from "@/lib/allowance";
 import type { Community, PracticeSession } from "@/lib/api/types";
 import { MIN_MEMBERS } from "@/lib/validation/community";
 
 type StartSessionCardProps = {
   communities: Community[];
   openSession: PracticeSession | undefined;
+  allowance: AllowanceNotice;
 };
 
 function OpenSessionNotice({ session }: { session: PracticeSession }) {
@@ -58,7 +62,13 @@ function CreateStarterCommunity() {
   );
 }
 
-function ChooseCommunity({ communities }: { communities: Community[] }) {
+function ChooseCommunity({
+  communities,
+  allowance,
+}: {
+  communities: Community[];
+  allowance: AllowanceNotice;
+}) {
   const [state, formAction, pending] = useActionState(startSession, IDLE);
   const [chosenId, setChosenId] = useState(communities[0].id);
   const chosen = communities.find((community) => community.id === chosenId) ?? communities[0];
@@ -91,15 +101,32 @@ function ChooseCommunity({ communities }: { communities: Community[] }) {
           message={`${chosen.name} needs at least ${MIN_MEMBERS} AI members before you can start.`}
         />
       )}
+      {allowance.blocked && (
+        <Alert data-testid="session-limit">
+          <ClockIcon />
+          <AlertDescription>{allowance.blocked}</AlertDescription>
+        </Alert>
+      )}
       <FormAlert message={state.error} />
-      <Button type="submit" size="lg" disabled={pending || tooFewMembers}>
-        {pending ? "Starting…" : "Start session"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending || tooFewMembers || Boolean(allowance.blocked)}
+        >
+          {pending ? "Starting…" : "Start session"}
+        </Button>
+        {allowance.summary && (
+          <p className="text-sm text-muted-foreground" data-testid="session-allowance">
+            {allowance.summary}
+          </p>
+        )}
+      </div>
     </form>
   );
 }
 
-export function StartSessionCard({ communities, openSession }: StartSessionCardProps) {
+export function StartSessionCard({ communities, openSession, allowance }: StartSessionCardProps) {
   return (
     <Card>
       <CardHeader>
@@ -112,7 +139,7 @@ export function StartSessionCard({ communities, openSession }: StartSessionCardP
         ) : communities.length === 0 ? (
           <CreateStarterCommunity />
         ) : (
-          <ChooseCommunity communities={communities} />
+          <ChooseCommunity communities={communities} allowance={allowance} />
         )}
       </CardContent>
     </Card>
