@@ -5,11 +5,13 @@ from app.realtime.orchestrator import Move, Turn
 from app.realtime.personas import (
     BRIEF_REPLY_TOKENS,
     HISTORY_LINES,
+    MAX_ASKED_QUESTIONS,
     MAX_HISTORY_LINE_CHARS,
     NORMAL_REPLY_TOKENS,
     CommunityContext,
     HistoryLine,
     MemberPersona,
+    asked_questions,
     build_member_prompt,
     delivery_style,
     recent_history,
@@ -127,3 +129,52 @@ def test_history_keeps_only_recent_lines_and_shortens_long_ones() -> None:
 def test_delivery_style_sets_a_pace_for_the_level() -> None:
     assert "slowly" in delivery_style(EnglishLevel.BEGINNER)
     assert "natural pace" in delivery_style(EnglishLevel.ADVANCED)
+
+
+def test_asked_questions_come_from_members_across_the_whole_session() -> None:
+    history = [
+        HistoryLine("Alex", "Nice to meet you. What do you build at work?"),
+        HistoryLine("Rahim", "Do you mean my job? I build web apps."),
+    ]
+    history += [HistoryLine("Rahim", f"filler {n}") for n in range(20)]
+    history.append(HistoryLine("Sarah", "Cool!  Who uses   your apps? Tell me."))
+    history.append(HistoryLine("Alex", "What do you build at work?"))
+
+    questions = asked_questions(history, {"Alex", "Sarah"})
+
+    assert questions == ["What do you build at work?", "Who uses your apps?"]
+
+
+def test_asked_questions_keep_only_the_latest() -> None:
+    history = [HistoryLine("Alex", f"Question {n}?") for n in range(30)]
+
+    questions = asked_questions(history, {"Alex"})
+
+    assert len(questions) == MAX_ASKED_QUESTIONS
+    assert questions[-1] == "Question 29?"
+
+
+def test_prompt_lists_earlier_questions_so_they_are_not_repeated() -> None:
+    history = [HistoryLine("Sarah", "Which language do you use most?")]
+    history += [HistoryLine("Rahim", f"line {n}") for n in range(HISTORY_LINES)]
+
+    prompt = prompt_for(Turn(ALEX.id, Move.ASK_LEARNER, "AI"), history)
+
+    assert "Questions already asked in this session" in prompt
+    assert "- Which language do you use most?" in prompt
+
+
+def test_nudge_and_wrap_up_do_not_list_earlier_questions() -> None:
+    history = [HistoryLine("Sarah", "Which language do you use most?")]
+
+    for move in (Move.NUDGE, Move.WRAP_UP):
+        prompt = prompt_for(Turn(ALEX.id, move, None), history)
+        assert "Questions already asked" not in prompt
+
+
+def test_prompt_has_no_question_list_before_any_question() -> None:
+    history = [HistoryLine("Rahim", "Hello! How are you?")]
+
+    prompt = prompt_for(Turn(ALEX.id, Move.ASK_LEARNER, None), history)
+
+    assert "Questions already asked" not in prompt

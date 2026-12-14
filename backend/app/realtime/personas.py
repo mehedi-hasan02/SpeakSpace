@@ -1,3 +1,4 @@
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -9,6 +10,11 @@ HISTORY_LINES = 8
 MAX_HISTORY_LINE_CHARS = 300
 BRIEF_REPLY_TOKENS = 60
 NORMAL_REPLY_TOKENS = 100
+MAX_ASKED_QUESTIONS = 12
+SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
+MOVES_WITH_NEW_QUESTION = frozenset(
+    {Move.OPEN, Move.ASK_LEARNER, Move.HAND_OVER, Move.ANSWER_COLLEAGUE, Move.NEW_TOPIC}
+)
 
 LEVEL_GUIDANCE = {
     EnglishLevel.BEGINNER: (
@@ -108,6 +114,29 @@ def recent_history(history: Sequence[HistoryLine]) -> str:
     return "\n".join(lines)
 
 
+def asked_questions(
+    history: Sequence[HistoryLine], member_names: set[str]
+) -> list[str]:
+    questions: list[str] = []
+    for line in history:
+        if line.speaker_name not in member_names:
+            continue
+        for sentence in SENTENCE_BREAK.split(" ".join(line.text.split())):
+            if sentence.endswith("?") and sentence not in questions:
+                questions.append(sentence)
+    return questions[-MAX_ASKED_QUESTIONS:]
+
+
+def repeat_guard(turn: Turn, questions: Sequence[str]) -> str:
+    if turn.move not in MOVES_WITH_NEW_QUESTION or not questions:
+        return ""
+    listed = "\n".join(f"- {question}" for question in questions)
+    return (
+        "\n\nQuestions already asked in this session. Do not ask any of them "
+        f"again, or one that means the same; ask something new:\n{listed}"
+    )
+
+
 def move_instruction(
     turn: Turn, members: dict[uuid.UUID, MemberPersona], learner_name: str
 ) -> str:
@@ -172,10 +201,11 @@ def build_member_prompt(
     speaker = by_id[turn.member_id]
     others = [member for member in members if member.id != speaker.id]
     conversation = recent_history(history) or "(nobody has spoken yet)"
+    questions = asked_questions(history, {member.name for member in members})
     prompt = (
         f"Conversation so far:\n{conversation}\n\n"
         f"Your turn, {speaker.name}. {move_instruction(turn, by_id, learner_name)} "
-        f"{length_instruction(turn)}"
+        f"{length_instruction(turn)}{repeat_guard(turn, questions)}"
     )
     return MemberPrompt(
         system=system_prompt(speaker, community, others, learner_name),
