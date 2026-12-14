@@ -113,8 +113,10 @@ room.
    speaking.
 4. The orchestrator picks the next speaker and move with plain rules: it aims for the learner to
    speak 40–50% of the time, never lets the same member speak twice in a row, nudges after 8
-   seconds of silence, rotates the community's topics and wraps up one minute before the end. The
-   chat model only writes the chosen member's short line.
+   seconds of silence, rotates the community's topics and wraps up one minute before the end. When
+   the learner has talked a lot, one member asks another a question about what the learner said,
+   and that member answers it before asking the learner something new. The chat model only writes
+   the chosen member's short line.
 5. The silent teacher saves each learner turn (text, start and end time, word count) to
    `speech_transcripts`. It never speaks and no audio is stored. Every line, from members and
    learner, goes to `messages`.

@@ -88,7 +88,7 @@ def test_learner_in_target_range_gets_a_normal_question() -> None:
     assert turn.brief is False
 
 
-def test_talkative_learner_lets_members_talk_to_each_other_once() -> None:
+def test_talkative_learner_hears_members_ask_and_answer_each_other_once() -> None:
     state = new_state()
     speak(state, opening_turn(state), seconds=5)
     state.record_learner_turn(30.0)
@@ -100,8 +100,9 @@ def test_talkative_learner_lets_members_talk_to_each_other_once() -> None:
     speak(state, follow_up)
 
     assert hand_over == Turn(SARAH, Move.HAND_OVER, TOPICS[0], addressee_id=ALEX)
-    assert follow_up.member_id == ALEX
-    assert follow_up.move == Move.ASK_LEARNER
+    assert follow_up == Turn(
+        ALEX, Move.ANSWER_COLLEAGUE, TOPICS[0], addressee_id=SARAH, brief=False
+    )
     assert turn_after_member(state, RULES, EARLY) is None
 
 

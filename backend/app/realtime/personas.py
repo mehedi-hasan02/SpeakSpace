@@ -128,7 +128,15 @@ def move_instruction(
             addressee = members[turn.addressee_id].name if turn.addressee_id else ""
             return (
                 f"React briefly to {learner_name}, then turn to {addressee} by name "
-                f"and ask for their view. Do not ask {learner_name} anything."
+                f"and ask them one short, specific question about what "
+                f"{learner_name} just said. Do not ask {learner_name} anything."
+            )
+        case Move.ANSWER_COLLEAGUE:
+            asker = members[turn.addressee_id].name if turn.addressee_id else ""
+            return (
+                f"{asker} just asked for your view. First answer {asker} with your "
+                f"own opinion, then ask {learner_name} one open question about "
+                f"{topic}."
             )
         case Move.NEW_TOPIC:
             return (

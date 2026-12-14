@@ -77,7 +77,18 @@ def test_hand_over_names_the_other_member_and_spares_the_learner() -> None:
     )
 
     assert "turn to Alex by name" in prompt
+    assert "specific question about what Rahim just said" in prompt
     assert "Do not ask Rahim anything" in prompt
+
+
+def test_asked_member_answers_the_colleague_before_asking_the_learner() -> None:
+    prompt = prompt_for(
+        Turn(ALEX.id, Move.ANSWER_COLLEAGUE, "AI", addressee_id=SARAH.id),
+    )
+
+    assert "Sarah just asked for your view" in prompt
+    assert "First answer Sarah with your own opinion" in prompt
+    assert "ask Rahim one open question about AI" in prompt
 
 
 def test_wrap_up_does_not_ask_a_question() -> None:

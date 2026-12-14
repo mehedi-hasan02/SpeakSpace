@@ -7,6 +7,7 @@ class Move(StrEnum):
     OPEN = "open"
     ASK_LEARNER = "ask_learner"
     HAND_OVER = "hand_over"
+    ANSWER_COLLEAGUE = "answer_colleague"
     NEW_TOPIC = "new_topic"
     NUDGE = "nudge"
     WRAP_UP = "wrap_up"
@@ -157,8 +158,9 @@ def turn_after_member(
         return None
     return Turn(
         state.last_addressee_id,
-        Move.ASK_LEARNER,
+        Move.ANSWER_COLLEAGUE,
         state.current_topic,
+        addressee_id=state.last_member_id,
         brief=learner_needs_more_room(state, rules),
     )
 
