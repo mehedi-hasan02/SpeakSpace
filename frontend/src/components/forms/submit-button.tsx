@@ -1,16 +1,16 @@
 import type { ComponentProps } from "react";
 
-import { Button } from "@/components/ui/button";
+import { MotionButton } from "@/components/motion/motion-button";
 
-type SubmitButtonProps = ComponentProps<typeof Button> & {
+type SubmitButtonProps = ComponentProps<typeof MotionButton> & {
   pending: boolean;
   pendingLabel: string;
 };
 
 export function SubmitButton({ pending, pendingLabel, children, ...button }: SubmitButtonProps) {
   return (
-    <Button type="submit" disabled={pending} {...button}>
+    <MotionButton type="submit" disabled={pending} {...button}>
       {pending ? pendingLabel : children}
-    </Button>
+    </MotionButton>
   );
 }
