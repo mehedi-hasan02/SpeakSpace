@@ -1,18 +1,33 @@
 import { LoaderCircleIcon } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { AutoRefresh } from "@/components/app/auto-refresh";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
 type ReportStatusCardProps = {
   title: string;
   description: string;
   waiting?: boolean;
+  action?: ReactNode;
   link?: { href: string; label: string };
 };
 
-export function ReportStatusCard({ title, description, waiting = false, link }: ReportStatusCardProps) {
+export function ReportStatusCard({
+  title,
+  description,
+  waiting = false,
+  action,
+  link,
+}: ReportStatusCardProps) {
   return (
     <Card className="mx-auto max-w-xl">
       {waiting && <AutoRefresh />}
@@ -23,6 +38,7 @@ export function ReportStatusCard({ title, description, waiting = false, link }: 
         </CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
+      {action && <CardContent>{action}</CardContent>}
       {link && (
         <CardFooter>
           <Button variant="outline" asChild>

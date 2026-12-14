@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/app/page-header";
 import { ReportStatusCard } from "@/components/report/report-status-card";
 import { ReportView } from "@/components/report/report-view";
+import { RetryReport } from "@/components/report/retry-report";
 import { Skeleton } from "@/components/ui/skeleton";
 import { backendOrNull } from "@/lib/api/server";
 import type { Community, Report, SessionDetail } from "@/lib/api/types";
@@ -43,10 +44,16 @@ function ReportBody({ session, report }: { session: SessionDetail; report: Repor
     );
   }
   if (report.status === "failed") {
+    const canRetry = report.retries_left > 0;
     return (
       <ReportStatusCard
         title="The report could not be written"
-        description="Something went wrong while scoring this session. Your transcript is still saved."
+        description={
+          canRetry
+            ? "Something went wrong while scoring this session. Your transcript is still saved, so you can try again."
+            : "It still could not be written after several tries. Your transcript is still saved."
+        }
+        action={canRetry ? <RetryReport sessionId={session.id} /> : undefined}
         link={{ href: "/dashboard", label: "Back to dashboard" }}
       />
     );

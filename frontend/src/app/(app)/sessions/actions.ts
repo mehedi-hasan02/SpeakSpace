@@ -1,8 +1,9 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { type ActionState, failed } from "@/lib/action-state";
+import { type ActionState, failed, IDLE } from "@/lib/action-state";
 import { ApiError } from "@/lib/api/errors";
 import { backend } from "@/lib/api/server";
 import type { JoinToken, PracticeSession } from "@/lib/api/types";
@@ -42,4 +43,14 @@ export async function joinSession(sessionId: string): Promise<JoinResult> {
 export async function endSession(sessionId: string): Promise<void> {
   await backend(`/sessions/${sessionId}/end`, { method: "POST" });
   redirect(`/sessions/${sessionId}/report`);
+}
+
+export async function retryReport(sessionId: string): Promise<ActionState> {
+  try {
+    await backend(`/sessions/${sessionId}/report/retry`, { method: "POST" });
+  } catch (error) {
+    return failed(error);
+  }
+  refresh();
+  return IDLE;
 }
