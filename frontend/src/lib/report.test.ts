@@ -29,6 +29,12 @@ describe("report helpers", () => {
     expect(values["Word variety"]).toBe("93%");
   });
 
+  it("does not show filler words, because speech-to-text removes them", () => {
+    const labels = fluencyMetrics({ ...METRICS, filler_count: 5 }).map((item) => item.label);
+
+    expect(labels.some((label) => /filler/i.test(label))).toBe(false);
+  });
+
   it("shows dashes for metrics that could not be measured", () => {
     const values = fluencyMetrics({
       ...METRICS,

@@ -28,7 +28,6 @@ export function fluencyMetrics(metrics: FluencyMetrics): Metric[] {
     { label: "Words per turn", value: numberOrDash(metrics.mean_words_per_turn, 1) },
     { label: "Time before answering", value: numberOrDash(metrics.median_reply_delay_seconds, 1, " s") },
     { label: "Your share of talk time", value: percentOrDash(metrics.learner_talk_share) },
-    { label: "Filler words (um, uh)", value: String(metrics.filler_count) },
     { label: "Word variety", value: percentOrDash(metrics.lexical_diversity) },
   ];
 }
