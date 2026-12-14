@@ -43,6 +43,7 @@ backend/
 │   │   ├── orchestrator.py  rule-based choice of the next speaker and move
 │   │   ├── personas.py      short prompts for each member's line
 │   │   ├── teacher.py       silent teacher: saves the learner's speech segments
+│   │   ├── farewell.py      tells the learner's browser to leave before the room closes
 │   │   └── store.py         database reads and writes for the worker
 │   ├── workers/             arq evaluator worker and its Redis queue
 │   └── devtools/            manual voice test page and helper script
@@ -111,7 +112,9 @@ room.
    `speech_transcripts`. It never speaks and no audio is stored. Every line, from members and
    learner, goes to `messages`.
 6. The session ends after the wrap-up line, when the learner leaves, or through
-   `POST /sessions/{id}/end`. The worker then saves speech and token usage to `sessions.usage`.
+   `POST /sessions/{id}/end`. After the wrap-up line the agent waits one second, sets the
+   `session_finished` attribute and gives the learner's browser up to 3 seconds to leave before it
+   deletes the room, so the browser closes its own connection instead of being cut off. The worker then saves speech and token usage to `sessions.usage`.
    If the job fails, the session is marked `failed` and the room is closed.
 
 7. When a session ends normally (through the end endpoint or the worker's own finish), a `pending`

@@ -66,7 +66,9 @@ src/
 - shows a live transcript. One agent speaks for every member, so each line is labelled with the
   member who was speaking when it started (`src/lib/voice-room.ts`);
 - shows the time spent and left, a mute button and **End session**;
-- moves to the report when the agent closes the room after its goodbye, or after **End session**.
+- moves to the report when the agent sets `session_finished` after its goodbye, or after
+  **End session**. In both cases the browser leaves the room before the backend deletes it, so
+  LiveKit logs no data channel errors.
 
 The report page refreshes itself until the evaluation is ready (usually under a minute).
 
