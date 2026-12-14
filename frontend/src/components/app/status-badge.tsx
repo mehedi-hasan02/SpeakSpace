@@ -5,16 +5,16 @@ import { cn } from "@/lib/utils";
 type BadgeStyle = { label: string; className: string };
 
 const SESSION_STYLES: Record<SessionStatus, BadgeStyle> = {
-  created: { label: "Waiting to join", className: "bg-amber-100 text-amber-800" },
-  active: { label: "In progress", className: "bg-emerald-100 text-emerald-800" },
+  created: { label: "Waiting to join", className: "bg-warning-soft text-warning" },
+  active: { label: "In progress", className: "bg-success-soft text-success" },
   ended: { label: "Ended", className: "bg-muted text-muted-foreground" },
-  failed: { label: "Failed", className: "bg-red-100 text-red-800" },
+  failed: { label: "Failed", className: "bg-danger-soft text-danger" },
 };
 
 const REPORT_STYLES: Record<ReportStatus, BadgeStyle> = {
-  pending: { label: "Report pending", className: "bg-sky-100 text-sky-800" },
-  completed: { label: "Report ready", className: "bg-emerald-100 text-emerald-800" },
-  failed: { label: "Report failed", className: "bg-red-100 text-red-800" },
+  pending: { label: "Report pending", className: "bg-accent text-accent-foreground" },
+  completed: { label: "Report ready", className: "bg-success-soft text-success" },
+  failed: { label: "Report failed", className: "bg-danger-soft text-danger" },
 };
 
 function StyledBadge({ style }: { style: BadgeStyle }) {
