@@ -179,7 +179,7 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
     ctx.add_shutdown_callback(finalize)
 
     await session.start(
-        ConversationAgent(conversation),
+        ConversationAgent(conversation, ctx.proc.userdata["vad"]),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             participant_identity=learner.identity,

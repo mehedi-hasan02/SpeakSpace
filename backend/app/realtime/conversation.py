@@ -2,12 +2,20 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterable, AsyncIterator, Coroutine
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from livekit import rtc
-from livekit.agents import Agent, AgentSession, StopResponse, llm
+from livekit.agents import (
+    Agent,
+    AgentSession,
+    ModelSettings,
+    StopResponse,
+    llm,
+    stt,
+    vad,
+)
 from livekit.agents.voice.events import AgentStateChangedEvent, UserStateChangedEvent
 from livekit.agents.voice.speech_handle import SpeechHandle
 
@@ -28,6 +36,7 @@ from app.realtime.personas import (
     build_member_prompt,
     delivery_style,
 )
+from app.realtime.speech_gate import SpeechGate
 from app.realtime.store import ConversationSetup, ConversationStore
 from app.realtime.teacher import SilentTeacher, offset_ms
 
@@ -299,9 +308,16 @@ class Conversation:
 
 
 class ConversationAgent(Agent):
-    def __init__(self, conversation: Conversation) -> None:
+    def __init__(self, conversation: Conversation, voice_detector: vad.VAD) -> None:
         super().__init__(instructions="")
         self.conversation = conversation
+        self.voice_detector = voice_detector
+
+    def stt_node(
+        self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
+    ) -> AsyncIterable[stt.SpeechEvent]:
+        speech = SpeechGate(self.voice_detector).filter(audio)
+        return Agent.default.stt_node(self, speech, model_settings)
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
