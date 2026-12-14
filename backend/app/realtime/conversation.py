@@ -123,6 +123,7 @@ class Conversation:
         self.speaking_member_id: uuid.UUID | None = None
         self.playout_started_at: float | None = None
         self.playout_stopped_at: float | None = None
+        self.yielding_handle: SpeechHandle | None = None
         session.on("user_state_changed", self.on_user_state_changed)
         session.on("agent_state_changed", self.on_agent_state_changed)
 
@@ -150,6 +151,14 @@ class Conversation:
     def on_user_state_changed(self, event: UserStateChangedEvent) -> None:
         self.learner_speaking = event.new_state == "speaking"
         self.last_activity_at = time.time()
+        if self.learner_speaking:
+            self.yield_to_learner()
+
+    def yield_to_learner(self) -> None:
+        handle = self.yielding_handle
+        if handle is not None and self.playout_started_at is None:
+            logger.info("A follow-up line gave way to the learner")
+            handle.interrupt()
 
     def on_agent_state_changed(self, event: AgentStateChangedEvent) -> None:
         if event.new_state == "speaking":
@@ -205,21 +214,28 @@ class Conversation:
         if previous is not None:
             await asyncio.gather(previous, return_exceptions=True)
         next_turn: Turn | None = turn
+        follow_up = False
         while next_turn is not None and self.is_current(epoch):
-            line = await self.speak(next_turn)
+            if follow_up and self.learner_speaking:
+                logger.info("A follow-up line was skipped for the learner")
+                return
+            line = await self.speak(next_turn, yields_to_learner=follow_up)
             if line is None:
                 return
             self.record_member_line(next_turn, line)
             if next_turn.move == Move.WRAP_UP:
                 self.finished.set()
                 return
+            follow_up = True
             next_turn = (
                 None
                 if line.interrupted
                 else turn_after_member(self.state, self.rules, self.elapsed())
             )
 
-    async def speak(self, turn: Turn) -> SpokenLine | None:
+    async def speak(
+        self, turn: Turn, yields_to_learner: bool = False
+    ) -> SpokenLine | None:
         member = self.members[turn.member_id]
         member_prompt = build_member_prompt(
             turn,
@@ -237,7 +253,11 @@ class Conversation:
             member_prompt.system, member_prompt.prompt, member_prompt.max_tokens
         )
         handle = self.session.say(collect_text(stream, parts))
-        await handle
+        self.yielding_handle = handle if yields_to_learner else None
+        try:
+            await handle
+        finally:
+            self.yielding_handle = None
         if handle.exception() is not None:
             logger.warning("%s could not speak: %s", member.name, handle.exception())
         return heard_line(
