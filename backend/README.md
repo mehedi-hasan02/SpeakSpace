@@ -80,6 +80,7 @@ All routes are under `/api/v1`. Interactive docs: http://localhost:8001/docs
 | `GET, PATCH, DELETE /members/{id}`           | One AI member                                 |
 | `GET /voices`                                | Voices an AI member can use                   |
 | `GET, POST /sessions`                        | List my sessions, or start one for a community (needs 2+ members) |
+| `GET /sessions/allowance`                    | Sessions used and left in the last 24 hours, and when the next one opens |
 | `GET /sessions/{id}`                         | One session with its conversation messages    |
 | `POST /sessions/{id}/join`                   | Short-lived LiveKit token for that session's room |
 | `POST /sessions/{id}/end`                    | End the session and close its room            |
@@ -91,7 +92,12 @@ Logging out or changing the password increases the user's token version, which m
 token invalid.
 
 A user can have only one open session at a time; the database enforces this with a partial unique
-index. A join token works for 5 minutes and only lets the learner publish a microphone in that one
+index.
+
+To protect the free Gemini quota, a user can start at most `DAILY_SESSION_LIMIT` sessions (default
+3) in any 24 hours. Sessions that ended as `failed` do not count. Over the limit, `POST /sessions`
+answers 429 with code `DAILY_SESSION_LIMIT`, a message that says when the next session opens, and
+`details.available_at`. `DAILY_SESSION_LIMIT=0` turns the limit off. A join token works for 5 minutes and only lets the learner publish a microphone in that one
 room.
 
 ## How a voice conversation runs
@@ -269,6 +275,7 @@ file; see `.env.example` for the full list.
 | `KOKORO_URL`         | Kokoro server address (default `http://host.docker.internal:8880`) |
 | `GEMINI_EVAL_MODEL`  | Model that judges grammar, vocabulary and coherence (default `gemini-3.5-flash-lite`, which fits the free tier) |
 | `AGENT_IDLE_PROCESSES` | Warm job processes the worker keeps ready (default 1)   |
+| `DAILY_SESSION_LIMIT` | Sessions a user can start in 24 hours (default 3, `0` for no limit) |
 
 ## Manual voice test
 
@@ -311,6 +318,10 @@ grammar mistakes, so the evaluation has something to find.
 ```bash
 docker compose exec api python -m app.devtools.learner_bot --minutes 5
 ```
+
+The bot and the voice test always use the same account, so after 3 runs in a day they are refused
+by the daily session limit. For development, set `DAILY_SESSION_LIMIT=0` in `.env` and run
+`docker compose up -d api` to apply it.
 
 It prints each turn, whether the agent closed the room after its wrap-up line and the final session
 status, then the report command. A 5-minute run on an M2 ended cleanly with 13 learner turns, no

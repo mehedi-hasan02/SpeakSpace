@@ -48,7 +48,7 @@ src/
 | Path                     | What it does                                                          |
 | ------------------------ | --------------------------------------------------------------------- |
 | `/login`, `/register`    | Log in, or create an account and log in                               |
-| `/dashboard`             | Start a session, see your numbers and past sessions with report status |
+| `/dashboard`             | Start a session, see your numbers and past sessions with report status, and how many sessions are left today |
 | `/communities`           | Your communities                                                      |
 | `/communities/new`       | Start from a template (TechTalk, Book Club, Coffee Chat) or build your own |
 | `/communities/[id]`      | Edit the community, add, edit or remove its 2–3 AI members, delete it |
