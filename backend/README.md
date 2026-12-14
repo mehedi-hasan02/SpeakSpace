@@ -133,6 +133,9 @@ inside the worker; both models ship inside their Python packages.
 
 A member stops talking only when speech-to-text hears at least one word from the learner
 (`INTERRUPTION_MIN_WORDS`), so background noise alone does not cut a member off.
+A member replies only after the learner has been quiet for at least 0.6 seconds
+(`TURN_END_MIN_SILENCE_SECONDS`), which gives slow speech-to-text time to catch up before the turn
+is decided.
 
 Speech-to-text, member lines and the evaluator use Gemini with one API key. Member voices come
 from **Kokoro**, a free open-source voice model that runs on your own machine:

@@ -10,7 +10,12 @@ from livekit.agents.metrics.usage import STTModelUsage, TTSModelUsage
 
 from app.integrations.llm.base import TokenUsage
 from app.realtime.store import first_name
-from app.realtime.worker import interruption_options, session_id_from, usage_report
+from app.realtime.worker import (
+    endpointing_options,
+    interruption_options,
+    session_id_from,
+    usage_report,
+)
 
 
 class StubLLM:
@@ -61,6 +66,10 @@ def test_a_member_stops_only_for_words_not_for_noise() -> None:
 
     assert options["mode"] == "vad"
     assert options["min_words"] >= 1
+
+
+def test_the_learner_gets_time_to_finish_before_a_member_replies() -> None:
+    assert endpointing_options()["min_delay"] >= 0.6
 
 
 def test_learner_is_called_by_first_name() -> None:

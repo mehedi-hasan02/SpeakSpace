@@ -10,6 +10,7 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     CloseEvent,
+    EndpointingOptions,
     InterruptionOptions,
     JobContext,
     JobProcess,
@@ -39,6 +40,7 @@ logger = logging.getLogger(__name__)
 LEARNER_JOIN_TIMEOUT_SECONDS = 300.0
 HEALTH_PORT = 8081
 INTERRUPTION_MIN_WORDS = 1
+TURN_END_MIN_SILENCE_SECONDS = 0.6
 
 
 def session_id_from(metadata: str) -> uuid.UUID:
@@ -54,6 +56,10 @@ def usage_report(usage: AgentSessionUsage, llm_provider: LLMProvider) -> dict[st
             "output_tokens": llm_provider.usage.output_tokens,
         },
     }
+
+
+def endpointing_options() -> EndpointingOptions:
+    return {"min_delay": TURN_END_MIN_SILENCE_SECONDS}
 
 
 def interruption_options() -> InterruptionOptions:
@@ -133,6 +139,7 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
         tts=tts,
         turn_handling={
             "turn_detection": inference.TurnDetector(version="v1-mini"),
+            "endpointing": endpointing_options(),
             "interruption": interruption_options(),
             "preemptive_generation": {"enabled": False},
         },
