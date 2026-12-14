@@ -42,6 +42,7 @@ backend/
 │   │   ├── conversation.py  turn loop: who speaks, in which voice, when
 │   │   ├── orchestrator.py  rule-based choice of the next speaker and move
 │   │   ├── personas.py      short prompts for each member's line
+│   │   ├── speech_gate.py   sends speech-to-text only the learner's speech
 │   │   ├── teacher.py       silent teacher: saves the learner's speech segments
 │   │   ├── farewell.py      tells the learner's browser to leave before the room closes
 │   │   └── store.py         database reads and writes for the worker
@@ -116,8 +117,10 @@ room.
    speak 40–50% of the time, never lets the same member speak twice in a row, nudges after 8
    seconds of silence, rotates the community's topics and wraps up one minute before the end. When
    the learner has talked a lot, one member asks another a question about what the learner said,
-   and that member answers it before asking the learner something new. The chat model only writes
-   the chosen member's short line.
+   and that member answers it before asking the learner something new. If the learner starts
+   talking before that answer is heard, the answer is dropped and the learner's turn goes on as
+   usual. The chat model only writes the chosen member's short line. Each line's prompt lists the
+   questions members already asked in the session (the latest 12), so they ask something new.
 5. The silent teacher saves each learner turn (text, start and end time, word count) to
    `speech_transcripts`. It never speaks and no audio is stored. Every line, from members and
    learner, goes to `messages`.
@@ -140,6 +143,13 @@ A member replies only after the learner has been quiet for at least 0.6 seconds
 (`TURN_END_MIN_SILENCE_SECONDS`), which gives slow speech-to-text time to catch up before the turn
 is decided.
 
+Speech-to-text is paid by the second of audio, so it gets only the learner's speech
+(`app/realtime/speech_gate.py`). A second Silero stream listens to the learner's microphone. When
+speech starts, the half second before it is sent first, so no first word is lost; after the speech
+ends, one more second is sent so Gemini can finish the turn. In three 5-minute bot sessions it got
+33–38% of the learner's audio, and the final transcript arrived as fast as without the gate (about
+1.4 seconds after the learner stopped).
+
 Speech-to-text, member lines and the evaluator use Gemini with one API key. Member voices come
 from **Kokoro**, a free open-source voice model that runs on your own machine:
 
@@ -159,7 +169,7 @@ Each member's Gemini voice name is mapped to a Kokoro voice of the same gender
 the same Kokoro voice, the second gets another one. Beginners hear the members a little slower.
 
 With Kokoro, a session fits Gemini's free tier: about 40 chat requests for a 10-minute session, one
-speech-to-text stream and one evaluation request. Check your limits at https://ai.dev/rate-limit.
+speech-to-text stream (carrying only the learner's speech) and one evaluation request. Check your limits at https://ai.dev/rate-limit.
 The free tier may use what is sent to improve Google's products, so use a paid key before real
 learners practise.
 
