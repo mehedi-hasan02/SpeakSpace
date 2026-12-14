@@ -10,7 +10,7 @@ from livekit.agents.metrics.usage import STTModelUsage, TTSModelUsage
 
 from app.integrations.llm.base import TokenUsage
 from app.realtime.store import first_name
-from app.realtime.worker import session_id_from, usage_report
+from app.realtime.worker import interruption_options, session_id_from, usage_report
 
 
 class StubLLM:
@@ -54,6 +54,13 @@ def test_usage_report_keeps_speech_and_llm_costs() -> None:
     assert report["speech"][0]["audio_duration"] == 95.5
     assert report["speech"][1]["characters_count"] == 1800
     json.dumps(report)
+
+
+def test_a_member_stops_only_for_words_not_for_noise() -> None:
+    options = interruption_options()
+
+    assert options["mode"] == "vad"
+    assert options["min_words"] >= 1
 
 
 def test_learner_is_called_by_first_name() -> None:

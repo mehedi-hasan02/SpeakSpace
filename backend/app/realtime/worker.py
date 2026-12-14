@@ -10,6 +10,7 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     CloseEvent,
+    InterruptionOptions,
     JobContext,
     JobProcess,
     cli,
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 LEARNER_JOIN_TIMEOUT_SECONDS = 300.0
 HEALTH_PORT = 8081
+INTERRUPTION_MIN_WORDS = 1
 
 
 def session_id_from(metadata: str) -> uuid.UUID:
@@ -52,6 +54,10 @@ def usage_report(usage: AgentSessionUsage, llm_provider: LLMProvider) -> dict[st
             "output_tokens": llm_provider.usage.output_tokens,
         },
     }
+
+
+def interruption_options() -> InterruptionOptions:
+    return {"mode": "vad", "min_words": INTERRUPTION_MIN_WORDS}
 
 
 def prewarm(proc: JobProcess) -> None:
@@ -127,7 +133,7 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
         tts=tts,
         turn_handling={
             "turn_detection": inference.TurnDetector(version="v1-mini"),
-            "interruption": {"mode": "vad"},
+            "interruption": interruption_options(),
             "preemptive_generation": {"enabled": False},
         },
         user_away_timeout=None,

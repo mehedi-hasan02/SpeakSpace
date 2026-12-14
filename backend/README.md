@@ -131,6 +131,9 @@ room.
 Voice activity detection (Silero) and end-of-turn detection (LiveKit's local `v1-mini` model) run
 inside the worker; both models ship inside their Python packages.
 
+A member stops talking only when speech-to-text hears at least one word from the learner
+(`INTERRUPTION_MIN_WORDS`), so background noise alone does not cut a member off.
+
 Speech-to-text, member lines and the evaluator use Gemini with one API key. Member voices come
 from **Kokoro**, a free open-source voice model that runs on your own machine:
 
