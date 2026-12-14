@@ -5,6 +5,7 @@ import time
 import uuid
 from typing import Any
 
+from livekit import rtc
 from livekit.agents import (
     AgentServer,
     AgentSession,
@@ -26,6 +27,7 @@ from app.integrations.gemini.llm import GeminiLLM
 from app.integrations.llm.base import LLMProvider
 from app.modules.sessions.models import SessionStatus
 from app.realtime.conversation import Conversation, ConversationAgent
+from app.realtime.farewell import see_learner_out
 from app.realtime.store import ConversationStore
 from app.realtime.teacher import SilentTeacher
 from app.realtime.voices import ensure_ready, member_tts, voice_setup
@@ -92,6 +94,14 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
         await ctx.delete_room()
         ctx.shutdown("learner did not join")
         return
+
+    learner_left = asyncio.Event()
+
+    def on_participant_disconnected(participant: rtc.RemoteParticipant) -> None:
+        if participant.identity == learner.identity:
+            learner_left.set()
+
+    ctx.room.on("participant_disconnected", on_participant_disconnected)
 
     setup = await store.load_setup()
     if setup is None:
@@ -166,6 +176,7 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
     )
     conversation.start()
     await conversation.finished.wait()
+    await see_learner_out(ctx.room, learner_left)
     session.shutdown(drain=True)
     ctx.shutdown("conversation finished")
 
