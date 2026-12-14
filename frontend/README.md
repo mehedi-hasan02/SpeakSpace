@@ -53,7 +53,7 @@ src/
 | `/communities/new`       | Start from a template (TechTalk, Book Club, Coffee Chat) or build your own |
 | `/communities/[id]`      | Edit the community, add, edit or remove its 2–3 AI members, delete it |
 | `/sessions/[id]`         | The voice room                                                        |
-| `/sessions/[id]/report`  | Scores, corrections from your own words, fluency numbers, transcript  |
+| `/sessions/[id]/report`  | Scores, corrections from your own words, fluency numbers, transcript; **Try again** if the report could not be written |
 | `/progress`              | Score chart per skill, trends and recent reports                      |
 
 ## The voice room

@@ -85,6 +85,7 @@ All routes are under `/api/v1`. Interactive docs: http://localhost:8001/docs
 | `POST /sessions/{id}/join`                   | Short-lived LiveKit token for that session's room |
 | `POST /sessions/{id}/end`                    | End the session and close its room            |
 | `GET /sessions/{id}/report`                  | The speaking report for that session (or its status while pending) |
+| `POST /sessions/{id}/report/retry`           | Evaluate a failed report again (at most 3 times) |
 | `GET /reports`                               | My reports, newest first (`limit`, default 20) |
 | `GET /progress`                              | Score history and trend per skill across sessions |
 
@@ -180,10 +181,15 @@ seconds after the session ends, so the last speech segment is saved first.
    - Pronunciation is always reported as `unavailable`, because no audio is stored.
 5. The report is saved as `completed`. Quota and server errors are retried up to 3 times; after
    that, or for errors that will not pass, the report is saved as `failed`.
+6. The learner can ask for a failed report again with `POST /sessions/{id}/report/retry`. The report
+   goes back to `pending` and is queued again. Each report allows 3 such retries (`retries_left` in
+   the report); after that the endpoint answers 429 with code `REPORT_RETRY_LIMIT`, and a report
+   that did not fail answers 409 with `REPORT_NOT_FAILED`.
 
 A job inside the worker runs every minute. It re-queues reports that have waited in `pending` for
-over a minute (for example if Redis was down when the session ended) and marks those older than
-an hour as `failed`.
+over a minute (for example if Redis was down when the session ended) and marks those that have
+waited for over an hour as `failed`. The wait counts from the report's last change, so a report
+that is retried long after its session gets the full hour again.
 
 `GET /progress` uses the last 50 completed reports. A skill's trend compares the average of the
 latest sessions with earlier ones: a change of 3 points or more is `up` or `down`, otherwise
