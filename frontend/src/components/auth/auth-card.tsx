@@ -14,9 +14,9 @@ type AuthCardProps = {
 export function AuthCard({ title, description, footerText, footerLink, children }: AuthCardProps) {
   return (
     <>
-      <Card>
+      <Card className="shadow-lg shadow-arctic-900/5">
         <CardHeader>
-          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardTitle className="text-2xl tracking-tight">{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent>{children}</CardContent>

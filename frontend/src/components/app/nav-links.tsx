@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -23,11 +24,18 @@ function NavList({ pathname }: { pathname: string | null }) {
             href={link.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
-              active && "bg-muted text-foreground",
+              "relative rounded-full px-4 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-arctic-700",
+              active && "text-arctic-700",
             )}
           >
-            {link.label}
+            {active && (
+              <motion.span
+                layoutId="nav-active"
+                className="absolute inset-0 rounded-full bg-arctic-100"
+                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+              />
+            )}
+            <span className="relative">{link.label}</span>
           </Link>
         );
       })}
