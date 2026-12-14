@@ -1,12 +1,13 @@
 "use client";
 
-import { ClockIcon } from "lucide-react";
+import { AudioLinesIcon, ClockIcon } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { createFromTemplate } from "@/app/(app)/communities/actions";
 import { startSession } from "@/app/(app)/sessions/actions";
 import { FormAlert } from "@/components/forms/form-alert";
+import { MotionButton } from "@/components/motion/motion-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -109,13 +110,15 @@ function ChooseCommunity({
       )}
       <FormAlert message={state.error} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button
+        <MotionButton
           type="submit"
           size="lg"
+          className="h-10 px-5"
           disabled={pending || tooFewMembers || Boolean(allowance.blocked)}
         >
+          <AudioLinesIcon data-icon="inline-start" />
           {pending ? "Starting…" : "Start session"}
-        </Button>
+        </MotionButton>
         {allowance.summary && (
           <p className="text-sm text-muted-foreground" data-testid="session-allowance">
             {allowance.summary}
@@ -128,10 +131,13 @@ function ChooseCommunity({
 
 export function StartSessionCard({ communities, openSession, allowance }: StartSessionCardProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Start a practice session</CardTitle>
-        <CardDescription>Talk with your AI community. Your teacher listens quietly.</CardDescription>
+    <Card className="overflow-hidden pt-0">
+      <CardHeader className="relative overflow-hidden bg-linear-to-br from-arctic-600 via-arctic-700 to-arctic-800 py-6 text-white">
+        <div className="absolute -top-16 -right-10 size-48 rounded-full bg-arctic-400/30 blur-2xl" />
+        <CardTitle className="relative text-xl">Start a practice session</CardTitle>
+        <CardDescription className="relative text-arctic-100">
+          Talk with your AI community. Your teacher listens quietly.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {openSession ? (

@@ -1,11 +1,13 @@
 "use client";
 
-import { PencilIcon, Trash2Icon, UserRoundIcon } from "lucide-react";
+import { PencilIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { addMember, deleteMember, updateMember } from "@/app/(app)/communities/actions";
+import { MemberAvatar } from "@/components/app/member-avatar";
 import { MemberForm } from "@/components/communities/member-form";
+import { Stagger, StaggerItem } from "@/components/motion/stagger";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -136,29 +138,31 @@ export function MembersSection({ communityId, members, voices }: MembersSectionP
           {members.length} of {MAX_MEMBERS}. Sessions need at least {MIN_MEMBERS}.
         </p>
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <Stagger className="grid gap-4 md:grid-cols-2">
         {members.map((member) => (
-          <Card key={member.id}>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <UserRoundIcon className="size-4 text-muted-foreground" />
-                {member.name}
-              </CardTitle>
-              <CardDescription>{member.role}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <p className="text-muted-foreground">{member.personality}</p>
-              <Badge variant="secondary">
-                Voice: {member.voice} ({voiceGender(member.voice)})
-              </Badge>
-              <div className="flex gap-2 pt-1">
-                <EditMember member={member} members={members} voices={voices} />
-                <RemoveMember member={member} lastNeeded={members.length <= MIN_MEMBERS} />
-              </div>
-            </CardContent>
-          </Card>
+          <StaggerItem key={member.id}>
+            <Card className="h-full">
+              <CardHeader className="flex flex-row items-center gap-3">
+                <MemberAvatar name={member.name} />
+                <div>
+                  <CardTitle>{member.name}</CardTitle>
+                  <CardDescription>{member.role}</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <p className="text-muted-foreground">{member.personality}</p>
+                <Badge variant="secondary">
+                  Voice: {member.voice} ({voiceGender(member.voice)})
+                </Badge>
+                <div className="flex gap-2 pt-1">
+                  <EditMember member={member} members={members} voices={voices} />
+                  <RemoveMember member={member} lastNeeded={members.length <= MIN_MEMBERS} />
+                </div>
+              </CardContent>
+            </Card>
+          </StaggerItem>
         ))}
-      </div>
+      </Stagger>
       {members.length < MAX_MEMBERS && (
         <AddMember communityId={communityId} members={members} voices={voices} />
       )}
