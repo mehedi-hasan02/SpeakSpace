@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/app/page-header";
+import { Stagger, StaggerItem } from "@/components/motion/stagger";
 import { ProgressChart } from "@/components/progress/progress-chart";
 import { RecentReports } from "@/components/progress/recent-reports";
 import { SkillTrends } from "@/components/progress/skill-trends";
@@ -49,8 +50,8 @@ async function ProgressContent() {
     return <NoProgressYet />;
   }
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <Stagger className="space-y-6" gap={0.1}>
+      <StaggerItem className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader>
             <CardDescription>Sessions with a report</CardDescription>
@@ -65,11 +66,17 @@ async function ProgressContent() {
             <CardTitle className="text-3xl tabular-nums">{progress.speaking_minutes}</CardTitle>
           </CardHeader>
         </Card>
-      </div>
-      <SkillTrends progress={progress} />
-      <ProgressChart rows={progressRows(progress)} />
-      <RecentReports reports={reports} />
-    </div>
+      </StaggerItem>
+      <StaggerItem>
+        <SkillTrends progress={progress} />
+      </StaggerItem>
+      <StaggerItem>
+        <ProgressChart rows={progressRows(progress)} />
+      </StaggerItem>
+      <StaggerItem>
+        <RecentReports reports={reports} />
+      </StaggerItem>
+    </Stagger>
   );
 }
 
