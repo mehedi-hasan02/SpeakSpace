@@ -13,6 +13,7 @@ from app.db.types import string_enum
 
 MIN_SCORE = 0
 MAX_SCORE = 100
+MAX_REPORT_RETRIES = 3
 SCORE_COLUMNS = (
     "overall_score",
     "grammar_score",
@@ -62,4 +63,5 @@ class SessionReport(UUIDPrimaryKeyMixin, TimeStampMixin, Base):
     )
     model: Mapped[str | None] = mapped_column(String(100))
     error: Mapped[str | None] = mapped_column(Text)
+    retries: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
