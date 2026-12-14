@@ -1,7 +1,7 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -48,6 +48,18 @@ class SessionRepository:
                 PracticeSession.status != SessionStatus.FAILED,
             )
             .order_by(PracticeSession.created_at)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def fail_unstarted(self, created_before: datetime) -> list[str]:
+        stmt = (
+            update(PracticeSession)
+            .where(
+                PracticeSession.status == SessionStatus.CREATED,
+                PracticeSession.created_at < created_before,
+            )
+            .values(status=SessionStatus.FAILED, ended_at=datetime.now(UTC))
+            .returning(PracticeSession.room_name)
         )
         return list((await self.session.scalars(stmt)).all())
 

@@ -9,6 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.exceptions.errors import UpstreamError
 from app.db.all_models import (
     Community,
     Message,
@@ -20,6 +21,8 @@ from app.db.all_models import (
 from app.db.session import SessionFactory, engine, session_scope
 from app.integrations.gemini.api import GeminiError, gemini_api_key
 from app.integrations.gemini.structured import GeminiFormatError, GeminiStructured
+from app.integrations.livekit.base import RoomGateway
+from app.integrations.livekit.client import LiveKitRoomGateway
 from app.integrations.llm.base import JSONModel
 from app.modules.reports.evaluator import (
     Evaluation,
@@ -32,6 +35,7 @@ from app.modules.reports.models import ReportStatus
 from app.modules.reports.repositories import ReportRepository
 from app.modules.reports.scoring import Skill
 from app.modules.sessions.models import Speaker
+from app.modules.sessions.repositories import SessionRepository
 from app.workers.queue import ArqEvaluationQueue, EvaluationQueue, redis_settings
 
 logger = logging.getLogger(__name__)
@@ -43,6 +47,7 @@ HEALTH_CHECK_SECONDS = 30
 REQUEUE_AFTER = timedelta(minutes=1)
 GIVE_UP_AFTER = timedelta(hours=1)
 GAVE_UP_MESSAGE = "The evaluation did not finish in time."
+UNSTARTED_SESSION_LIMIT = timedelta(minutes=6)
 
 EvaluationError = GeminiError | GeminiFormatError | httpx.HTTPError
 
@@ -153,6 +158,21 @@ async def requeue_pending(
     return waiting
 
 
+async def fail_unstarted_sessions(
+    db: AsyncSession, rooms: RoomGateway, now: datetime
+) -> list[str]:
+    room_names = await SessionRepository(db).fail_unstarted(
+        now - UNSTARTED_SESSION_LIMIT
+    )
+    for room_name in room_names:
+        logger.warning("Session in room %s never started and was failed", room_name)
+        try:
+            await rooms.delete_room(room_name)
+        except UpstreamError:
+            logger.warning("Room %s is left to expire", room_name)
+    return room_names
+
+
 async def evaluate_session(ctx: dict[str, Any], session_id: str) -> str | None:
     status = await run_evaluation(uuid.UUID(session_id), ctx["judge"], ctx["job_try"])
     return status.value if status else None
@@ -166,10 +186,18 @@ async def sweep_reports(ctx: dict[str, Any]) -> int:
     return len(waiting)
 
 
+async def sweep_sessions(ctx: dict[str, Any]) -> int:
+    async with session_scope() as db:
+        room_names = await fail_unstarted_sessions(db, ctx["rooms"], datetime.now(UTC))
+    return len(room_names)
+
+
 async def startup(ctx: dict[str, Any]) -> None:
+    settings = get_settings()
     ctx["judge"] = GeminiStructured(
-        api_key=gemini_api_key(), model=get_settings().GEMINI_EVAL_MODEL
+        api_key=gemini_api_key(), model=settings.GEMINI_EVAL_MODEL
     )
+    ctx["rooms"] = LiveKitRoomGateway(settings)
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
@@ -186,7 +214,10 @@ class WorkerSettings:
             timeout=JOB_TIMEOUT_SECONDS,
         )
     ]
-    cron_jobs = [cron(sweep_reports, second=0, run_at_startup=True)]
+    cron_jobs = [
+        cron(sweep_reports, second=0, run_at_startup=True),
+        cron(sweep_sessions, second=30, run_at_startup=True),
+    ]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = redis_settings()

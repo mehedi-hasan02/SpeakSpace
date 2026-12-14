@@ -105,8 +105,9 @@ room.
 
 1. `POST /sessions` saves the session and creates a LiveKit room that dispatches the agent, with
    the session id as metadata.
-2. The `agent` worker joins and waits for the learner. Once the learner is in, it loads the
-   community and members and marks the session active.
+2. The `agent` worker joins and waits up to 5 minutes for the learner. Once the learner is in,
+   it loads the community and members and marks the session active. If the learner never comes,
+   the session is marked `failed` and the room is closed.
 3. One agent participant speaks for every member. Before each line it switches the TTS voice to
    that member, so two members can never talk at once. It publishes
    `active_speaker_id` and `active_speaker_name` as participant attributes while a member is
@@ -198,6 +199,12 @@ A job inside the worker runs every minute. It re-queues reports that have waited
 over a minute (for example if Redis was down when the session ended) and marks those that have
 waited for over an hour as `failed`. The wait counts from the report's last change, so a report
 that is retried long after its session gets the full hour again.
+
+A second job, also every minute, marks a session that is still `created` after 6 minutes as
+`failed` and closes its room. That happens when LiveKit lost the agent dispatch, for example
+because the session started while the agent was restarting. Without it, the learner could not
+start a new session. The 6 minutes are longer than the agent's 5-minute wait for the learner, so a
+learner who is slow to join is never cut off.
 
 `GET /progress` uses the last 50 completed reports. A skill's trend compares the average of the
 latest sessions with earlier ones: a change of 3 points or more is `up` or `down`, otherwise
