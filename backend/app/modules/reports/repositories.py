@@ -85,6 +85,11 @@ class ReportRepository:
             )
         )
 
+    async def save(self, report: SessionReport) -> SessionReport:
+        await self.session.flush()
+        await self.session.refresh(report)
+        return report
+
     async def list_for_owner(self, owner_id: uuid.UUID, limit: int) -> list[ReportRow]:
         stmt = (
             report_rows()

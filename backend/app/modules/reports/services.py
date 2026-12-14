@@ -1,7 +1,11 @@
 import uuid
 
-from app.core.exceptions.errors import NotFoundError
-from app.modules.reports.models import SessionReport
+from app.core.exceptions.errors import (
+    ConflictError,
+    NotFoundError,
+    TooManyRequestsError,
+)
+from app.modules.reports.models import MAX_REPORT_RETRIES, ReportStatus, SessionReport
 from app.modules.reports.progress import average, trend
 from app.modules.reports.repositories import ReportRepository, ReportRow
 from app.modules.reports.schemas import (
@@ -17,6 +21,7 @@ from app.modules.reports.schemas import (
 )
 from app.modules.reports.scoring import Skill
 from app.modules.users.models import User
+from app.workers.queue import EvaluationQueue
 
 PROGRESS_SESSIONS = 50
 OVERALL = "overall"
@@ -52,6 +57,7 @@ def report_response(report: SessionReport) -> ReportResponse:
         metrics=MetricsResponse.model_validate(report.metrics)
         if report.metrics
         else None,
+        retries_left=max(0, MAX_REPORT_RETRIES - report.retries),
         created_at=report.created_at,
         completed_at=report.completed_at,
     )
@@ -104,13 +110,36 @@ def progress_response(rows: list[ReportRow]) -> ProgressResponse:
 
 
 class ReportService:
-    def __init__(self, repo: ReportRepository) -> None:
+    def __init__(self, repo: ReportRepository, evaluations: EvaluationQueue) -> None:
         self.repo = repo
+        self.evaluations = evaluations
 
-    async def for_session(self, session_id: uuid.UUID, owner: User) -> ReportResponse:
+    async def get_owned(self, session_id: uuid.UUID, owner: User) -> SessionReport:
         report = await self.repo.get_owned_for_session(session_id, owner.id)
         if report is None:
             raise NotFoundError("Report", session_id)
+        return report
+
+    async def for_session(self, session_id: uuid.UUID, owner: User) -> ReportResponse:
+        return report_response(await self.get_owned(session_id, owner))
+
+    async def retry(self, session_id: uuid.UUID, owner: User) -> ReportResponse:
+        report = await self.get_owned(session_id, owner)
+        if report.status is not ReportStatus.FAILED:
+            raise ConflictError(
+                "Only a report that could not be written can be tried again.",
+                code="REPORT_NOT_FAILED",
+            )
+        if report.retries >= MAX_REPORT_RETRIES:
+            raise TooManyRequestsError(
+                f"This report was already tried again {MAX_REPORT_RETRIES} times.",
+                code="REPORT_RETRY_LIMIT",
+            )
+        report.status = ReportStatus.PENDING
+        report.error = None
+        report.retries += 1
+        await self.repo.save(report)
+        await self.evaluations.enqueue_evaluation(session_id)
         return report_response(report)
 
     async def list_owned(self, owner: User, limit: int) -> list[ReportSummaryResponse]:

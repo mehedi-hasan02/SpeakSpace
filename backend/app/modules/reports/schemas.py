@@ -58,6 +58,7 @@ class ReportResponse(BaseModel):
     strengths: list[str]
     next_steps: list[str]
     metrics: MetricsResponse | None
+    retries_left: int
     created_at: datetime
     completed_at: datetime | None
 

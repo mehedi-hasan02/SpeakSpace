@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, status
 
 from app.modules.reports.dependencies import ReportServiceDep
 from app.modules.reports.schemas import (
@@ -24,6 +24,17 @@ async def get_session_report(
     session_id: uuid.UUID, user: CurrentUserDep, service: ReportServiceDep
 ) -> ReportResponse:
     return await service.for_session(session_id, user)
+
+
+@session_report_router.post(
+    "/{session_id}/report/retry",
+    response_model=ReportResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def retry_session_report(
+    session_id: uuid.UUID, user: CurrentUserDep, service: ReportServiceDep
+) -> ReportResponse:
+    return await service.retry(session_id, user)
 
 
 @reports_router.get("", response_model=list[ReportSummaryResponse])
