@@ -11,10 +11,13 @@ import {
 } from "@livekit/components-react";
 import { MicIcon, MicOffIcon, PhoneOffIcon } from "lucide-react";
 import { type Participant, RoomEvent, Track } from "livekit-client";
+import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
 import { endSession } from "@/app/(app)/sessions/actions";
+import { MotionButton } from "@/components/motion/motion-button";
+import { SPRING } from "@/components/motion/presets";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -128,10 +131,10 @@ function EndSessionButton({ sessionId, onLeaving }: { sessionId: string; onLeavi
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="destructive" size="lg">
+        <MotionButton variant="destructive" size="lg" className="h-10 px-5">
           <PhoneOffIcon data-icon="inline-start" />
           End session
-        </Button>
+        </MotionButton>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -154,10 +157,16 @@ function EndSessionButton({ sessionId, onLeaving }: { sessionId: string; onLeavi
 function MicrophoneButton() {
   const { enabled, pending, toggle } = useTrackToggle({ source: Track.Source.Microphone });
   return (
-    <Button variant="outline" size="lg" onClick={() => toggle()} disabled={pending}>
+    <MotionButton
+      variant="outline"
+      size="lg"
+      className="h-10 px-5"
+      onClick={() => toggle()}
+      disabled={pending}
+    >
       {enabled ? <MicIcon data-icon="inline-start" /> : <MicOffIcon data-icon="inline-start" />}
       {enabled ? "Mute" : "Unmute"}
-    </Button>
+    </MotionButton>
   );
 }
 
@@ -193,13 +202,32 @@ export function RoomStage({ sessionId, members, plannedMinutes, onLeaving }: Roo
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium" role="status" data-testid="room-status">
-          {status}
-        </p>
-        <p className="text-sm tabular-nums text-muted-foreground">
-          {formatClock(elapsed)} · {formatClock(secondsLeft(plannedMinutes, elapsed))} left
-        </p>
+      <div className="space-y-3 rounded-2xl border bg-card p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="relative flex size-2.5">
+              <motion.span
+                className="absolute inset-0 rounded-full bg-success"
+                animate={{ scale: [1, 2.2], opacity: [0.6, 0] }}
+                transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut" }}
+              />
+              <span className="relative size-2.5 rounded-full bg-success" />
+            </span>
+            <p className="text-sm font-medium" role="status" data-testid="room-status">
+              {status}
+            </p>
+          </div>
+          <p className="text-sm tabular-nums text-muted-foreground">
+            {formatClock(elapsed)} · {formatClock(secondsLeft(plannedMinutes, elapsed))} left
+          </p>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-arctic-50">
+          <motion.div
+            className="h-full rounded-full bg-linear-to-r from-arctic-400 to-arctic-600"
+            animate={{ width: `${Math.min(100, (elapsed / (plannedMinutes * 60)) * 100)}%` }}
+            transition={SPRING}
+          />
+        </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {members.map((member) => (
