@@ -229,8 +229,8 @@ docker compose -f docker-compose.yml up --build
 The API waits for `migrate` to finish, so the database is always up to date when it starts.
 
 The agent does not reload on file changes (LiveKit removed in-process reload). After changing code
-in `app/realtime/`, run `docker compose restart agent`. The `evaluator` reloads by itself in
-development.
+in `app/realtime/`, run `docker compose restart agent`. In development the `evaluator` runs under
+`watchfiles`, which restarts the whole worker process when a Python file in `app/` changes.
 
 ## Common commands
 

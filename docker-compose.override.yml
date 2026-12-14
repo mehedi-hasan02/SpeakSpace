@@ -23,7 +23,7 @@ services:
 
   evaluator:
     <<: *backend-dev
-    command: ["arq", "--watch", "app", "app.workers.evaluator.WorkerSettings"]
+    command: ["watchfiles", "--filter", "python", "arq app.workers.evaluator.WorkerSettings", "app"]
 
   web:
     build:
