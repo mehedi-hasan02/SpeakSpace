@@ -1,7 +1,7 @@
 # SpeakSpace Web
 
-The learner-facing web app for **SpeakSpace**: Next.js 16 (App Router), TypeScript, Tailwind CSS 4
-and shadcn/ui. All application code lives in `src/`.
+The learner-facing web app for **SpeakSpace**: Next.js 16 (App Router), TypeScript, Tailwind CSS 4,
+shadcn/ui and Motion for animation. All application code lives in `src/`.
 
 ## Architecture
 
@@ -34,6 +34,7 @@ src/
 │   └── not-found.tsx
 ├── components/
 │   ├── ui/                  shadcn/ui components
+│   ├── motion/              shared Motion helpers: FadeIn, Stagger, HoverLift, MotionButton
 │   └── app, auth, forms, dashboard, communities, voice, report, progress
 ├── lib/
 │   ├── api/                 backend client (server only), types and error parsing
@@ -42,6 +43,15 @@ src/
 ├── e2e/                     Playwright end-to-end test
 └── proxy.ts
 ```
+
+## Look and motion
+
+- **Colours** live as theme variables in `src/app/globals.css`. Arctic Blue (`#1b6fa3`) is the
+  primary colour and Cloud White (`#f6f9fc`) the page background; `arctic-50` to `arctic-900` are
+  also Tailwind colours. Text and button colours meet a contrast of at least 4.5:1.
+- **Animation** uses Motion (`motion/react`) only, through the helpers in `components/motion/`, so
+  timings stay the same everywhere. `MotionProvider` in the root layout turns movement off for
+  anyone whose device asks for reduced motion.
 
 ## Pages
 
