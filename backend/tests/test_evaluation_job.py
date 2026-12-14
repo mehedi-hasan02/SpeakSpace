@@ -295,7 +295,7 @@ async def test_sweep_requeues_waiting_reports_and_gives_up_on_old_ones(
         await db_session.execute(
             update(SessionReport)
             .where(SessionReport.session_id == practice_session.id)
-            .values(created_at=now - age)
+            .values(updated_at=now - age)
         )
     queue = FakeEvaluationQueue()
 
@@ -308,3 +308,28 @@ async def test_sweep_requeues_waiting_reports_and_gives_up_on_old_ones(
     assert stuck.error == GAVE_UP_MESSAGE
     fresh = await report_for(db_session, sessions["fresh"])
     assert fresh.status is ReportStatus.PENDING
+
+
+async def test_sweep_measures_the_wait_from_the_last_change_of_the_report(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers = await sign_up(client)
+    now = datetime.now(UTC)
+    practice_session = await add_practice_session(
+        client, db_session, headers, status=SessionStatus.ENDED
+    )
+    await ReportRepository(db_session).add_pending(
+        practice_session.id, practice_session.user_id
+    )
+    await db_session.execute(
+        update(SessionReport)
+        .where(SessionReport.session_id == practice_session.id)
+        .values(created_at=now - timedelta(hours=3), updated_at=now)
+    )
+    queue = FakeEvaluationQueue()
+
+    requeued = await requeue_pending(db_session, queue, now)
+
+    assert requeued == []
+    report = await report_for(db_session, practice_session.id)
+    assert report.status is ReportStatus.PENDING

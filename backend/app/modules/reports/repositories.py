@@ -58,10 +58,10 @@ class ReportRepository:
             select(SessionReport).where(SessionReport.session_id == session_id)
         )
 
-    async def pending_session_ids(self, created_before: datetime) -> list[uuid.UUID]:
+    async def pending_session_ids(self, changed_before: datetime) -> list[uuid.UUID]:
         stmt = select(SessionReport.session_id).where(
             SessionReport.status == ReportStatus.PENDING,
-            SessionReport.created_at < created_before,
+            SessionReport.updated_at < changed_before,
         )
         return list((await self.session.scalars(stmt)).all())
 
