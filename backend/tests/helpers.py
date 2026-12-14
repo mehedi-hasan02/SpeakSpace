@@ -57,6 +57,17 @@ TECH_COMPANY: dict[str, Any] = {
 }
 
 
+async def create_techtalk(client: AsyncClient, headers: dict[str, str]) -> str:
+    response = await client.post(
+        "/api/v1/communities/from-template",
+        headers=headers,
+        json={"template_key": "techtalk"},
+    )
+    assert response.status_code == 201, response.text
+    community_id: str = response.json()["id"]
+    return community_id
+
+
 async def create_community(
     client: AsyncClient, headers: dict[str, str], **changes: Any
 ) -> dict[str, Any]:

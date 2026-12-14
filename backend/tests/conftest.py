@@ -1,5 +1,7 @@
+import json
 import uuid
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -8,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
+from app.core.exceptions.errors import UpstreamError
 from app.db.all_models import Base
 from app.db.session import get_session
+from app.integrations.livekit.dependencies import get_room_gateway
 from app.main import app
 from app.workers.dependencies import get_evaluation_queue
 
@@ -23,6 +27,23 @@ class FakeEvaluationQueue:
 
     async def enqueue_evaluation(self, session_id: uuid.UUID) -> None:
         self.session_ids.append(session_id)
+
+
+class FakeRoomGateway:
+    def __init__(self) -> None:
+        self.rooms: dict[str, dict[str, Any]] = {}
+        self.deleted: list[str] = []
+        self.available = True
+
+    async def create_room(self, room_name: str, agent_metadata: str) -> None:
+        if not self.available:
+            raise UpstreamError("The voice server is not available.")
+        self.rooms[room_name] = json.loads(agent_metadata)
+
+    async def delete_room(self, room_name: str) -> None:
+        if not self.available:
+            raise UpstreamError("The voice server is not available.")
+        self.deleted.append(room_name)
 
 
 async def recreate_test_database() -> None:
@@ -91,3 +112,10 @@ async def client(
     async with AsyncClient(transport=transport, base_url="http://test") as http:
         yield http
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def rooms(client: AsyncClient) -> FakeRoomGateway:
+    gateway = FakeRoomGateway()
+    app.dependency_overrides[get_room_gateway] = lambda: gateway
+    return gateway

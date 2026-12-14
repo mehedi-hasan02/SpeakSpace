@@ -1,4 +1,3 @@
-import json
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -11,48 +10,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions.errors import UpstreamError
-from app.integrations.livekit.dependencies import get_room_gateway
-from app.main import app
 from app.modules.reports.models import ReportStatus, SessionReport
 from app.modules.sessions.models import Message, PracticeSession, Speaker
-from tests.conftest import FakeEvaluationQueue
-from tests.helpers import create_community, sign_up
-
-
-class FakeRoomGateway:
-    def __init__(self) -> None:
-        self.rooms: dict[str, dict[str, Any]] = {}
-        self.deleted: list[str] = []
-        self.available = True
-
-    async def create_room(self, room_name: str, agent_metadata: str) -> None:
-        if not self.available:
-            raise UpstreamError("The voice server is not available.")
-        self.rooms[room_name] = json.loads(agent_metadata)
-
-    async def delete_room(self, room_name: str) -> None:
-        if not self.available:
-            raise UpstreamError("The voice server is not available.")
-        self.deleted.append(room_name)
-
-
-@pytest.fixture
-def rooms(client: AsyncClient) -> FakeRoomGateway:
-    gateway = FakeRoomGateway()
-    app.dependency_overrides[get_room_gateway] = lambda: gateway
-    return gateway
-
-
-async def create_techtalk(client: AsyncClient, headers: dict[str, str]) -> str:
-    response = await client.post(
-        "/api/v1/communities/from-template",
-        headers=headers,
-        json={"template_key": "techtalk"},
-    )
-    assert response.status_code == 201, response.text
-    community_id: str = response.json()["id"]
-    return community_id
+from tests.conftest import FakeEvaluationQueue, FakeRoomGateway
+from tests.helpers import create_community, create_techtalk, sign_up
 
 
 async def start_session(
