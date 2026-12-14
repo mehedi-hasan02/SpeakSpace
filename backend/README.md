@@ -177,8 +177,9 @@ seconds after the session ends, so the last speech segment is saved first.
    speaking, words per turn, the share of very short turns, the time between a member finishing
    and the learner starting, and the learner's share of talk time. Fixed bands turn speed, turn
    length and reply time into a 0–100 score (`scoring.py`). Filler words (um, uh, er) and the
-   variety of words are counted and shown, but they do not change any score yet, because it is not
-   confirmed that speech-to-text keeps fillers.
+   variety of words are counted and shown, but they do not change any score. A real 10-minute test
+   confirmed that Gemini speech-to-text removes "um" and "uh" even in verbatim mode (it keeps
+   repeated words such as "I I I"), so the filler count is almost always 0.
 3. **Grammar, vocabulary and coherence** come from one Gemini call (`GEMINI_EVAL_MODEL`) that must
    answer as JSON matching a schema. Each skill has a 0–100 score or `null`, a short summary and
    examples quoted from the learner.
