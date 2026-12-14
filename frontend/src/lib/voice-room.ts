@@ -1,6 +1,7 @@
 export const ACTIVE_SPEAKER_ID = "active_speaker_id";
 export const ACTIVE_SPEAKER_NAME = "active_speaker_name";
 export const AGENT_STATE = "lk.agent.state";
+export const SESSION_FINISHED = "session_finished";
 
 export type SpeakerChange = {
   at: number;
@@ -65,4 +66,8 @@ export function transcriptLines(
 
 export function secondsLeft(plannedMinutes: number, elapsedSeconds: number): number {
   return Math.max(0, plannedMinutes * 60 - elapsedSeconds);
+}
+
+export function sessionFinished(changedAttributes: Record<string, string>): boolean {
+  return changedAttributes[SESSION_FINISHED] === "true";
 }

@@ -3,7 +3,7 @@
 import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
 import { DisconnectReason } from "livekit-client";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 
 import { joinSession } from "@/app/(app)/sessions/actions";
 import { FormAlert } from "@/components/forms/form-alert";
@@ -28,6 +28,9 @@ export function VoiceRoom({ sessionId, communityName, members, plannedMinutes }:
   const [microphoneError, setMicrophoneError] = useState<string | null>(null);
   const [joining, startJoining] = useTransition();
   const leaving = useRef(false);
+  const markLeaving = useCallback(() => {
+    leaving.current = true;
+  }, []);
 
   function join() {
     startJoining(async () => {
@@ -80,9 +83,7 @@ export function VoiceRoom({ sessionId, communityName, members, plannedMinutes }:
           sessionId={sessionId}
           members={members}
           plannedMinutes={plannedMinutes}
-          onLeaving={() => {
-            leaving.current = true;
-          }}
+          onLeaving={markLeaving}
         />
       </div>
     </LiveKitRoom>

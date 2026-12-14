@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   recordSpeaker,
   secondsLeft,
+  sessionFinished,
   speakerAt,
   type SpeakerChange,
   transcriptLines,
@@ -65,5 +66,13 @@ describe("time left", () => {
     expect(secondsLeft(10, 0)).toBe(600);
     expect(secondsLeft(10, 590)).toBe(10);
     expect(secondsLeft(10, 700)).toBe(0);
+  });
+});
+
+describe("session finished", () => {
+  it("is true only when the agent says the session finished", () => {
+    expect(sessionFinished({ session_finished: "true" })).toBe(true);
+    expect(sessionFinished({ active_speaker_name: "Alex" })).toBe(false);
+    expect(sessionFinished({ session_finished: "" })).toBe(false);
   });
 });

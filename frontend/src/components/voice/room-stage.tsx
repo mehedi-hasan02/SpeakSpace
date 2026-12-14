@@ -11,6 +11,7 @@ import {
 } from "@livekit/components-react";
 import { MicIcon, MicOffIcon, PhoneOffIcon } from "lucide-react";
 import { type Participant, RoomEvent, Track } from "livekit-client";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
 import { endSession } from "@/app/(app)/sessions/actions";
@@ -35,6 +36,7 @@ import {
   AGENT_STATE,
   recordSpeaker,
   secondsLeft,
+  sessionFinished,
   type SpeakerChange,
   transcriptLines,
 } from "@/lib/voice-room";
@@ -70,6 +72,23 @@ function useSpeakerHistory(): SpeakerChange[] {
     };
   }, [room]);
   return history;
+}
+
+function useLeaveWhenFinished(sessionId: string, onLeaving: () => void) {
+  const room = useRoomContext();
+  const router = useRouter();
+  useEffect(() => {
+    const onChange = (changed: Record<string, string>, participant: Participant) => {
+      if (participant.isAgent && sessionFinished(changed)) {
+        onLeaving();
+        void room.disconnect().finally(() => router.push(`/sessions/${sessionId}/report`));
+      }
+    };
+    room.on(RoomEvent.ParticipantAttributesChanged, onChange);
+    return () => {
+      room.off(RoomEvent.ParticipantAttributesChanged, onChange);
+    };
+  }, [room, router, sessionId, onLeaving]);
 }
 
 function statusText(
@@ -150,6 +169,7 @@ export function RoomStage({ sessionId, members, plannedMinutes, onLeaving }: Roo
   const transcriptions = useTranscriptions();
   const history = useSpeakerHistory();
   const elapsed = useElapsedSeconds();
+  useLeaveWhenFinished(sessionId, onLeaving);
 
   const activeId = attributes[ACTIVE_SPEAKER_ID] ?? "";
   const activeName = attributes[ACTIVE_SPEAKER_NAME] ?? "";
