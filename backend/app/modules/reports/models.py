@@ -20,6 +20,7 @@ SCORE_COLUMNS = (
     "vocabulary_score",
     "coherence_score",
     "fluency_score",
+    "pronunciation_score",
 )
 
 
@@ -55,6 +56,7 @@ class SessionReport(UUIDPrimaryKeyMixin, TimeStampMixin, Base):
     vocabulary_score: Mapped[int | None] = mapped_column(SmallInteger)
     coherence_score: Mapped[int | None] = mapped_column(SmallInteger)
     fluency_score: Mapped[int | None] = mapped_column(SmallInteger)
+    pronunciation_score: Mapped[int | None] = mapped_column(SmallInteger)
     metrics: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=sql_text("'{}'::jsonb")
     )

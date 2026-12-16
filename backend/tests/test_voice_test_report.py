@@ -95,6 +95,5 @@ def test_evaluation_lines_show_scores_examples_and_metrics() -> None:
         "  grammar      64  Some slips.",
         '      "We was" -> We were (Agreement)',
         "  vocabulary    —  Too short.",
-        "  pronunciation  unavailable (no audio is stored)",
         "  Metrics: learner_words=140",
     ]

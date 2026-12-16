@@ -1,6 +1,7 @@
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -23,7 +24,7 @@ from app.integrations.gemini.api import GeminiError, gemini_api_key
 from app.integrations.gemini.structured import GeminiFormatError, GeminiStructured
 from app.integrations.livekit.base import RoomGateway
 from app.integrations.livekit.client import LiveKitRoomGateway
-from app.integrations.llm.base import JSONModel
+from app.integrations.llm.base import AudioJSONModel, JSONModel
 from app.modules.reports.evaluator import (
     Evaluation,
     MemberLine,
@@ -32,17 +33,26 @@ from app.modules.reports.evaluator import (
 )
 from app.modules.reports.metrics import TimedLine
 from app.modules.reports.models import ReportStatus
+from app.modules.reports.pronunciation import (
+    MIN_LISTENING_SECONDS,
+    Listening,
+    audio_seconds,
+    listen,
+)
 from app.modules.reports.repositories import ReportRepository
 from app.modules.reports.scoring import Skill
 from app.modules.sessions.models import Speaker
 from app.modules.sessions.repositories import SessionRepository
+from app.realtime.recording import recording_path
 from app.workers.queue import ArqEvaluationQueue, EvaluationQueue, redis_settings
 
 logger = logging.getLogger(__name__)
 
 MAX_TRIES = 3
 RETRY_DELAY_SECONDS = 30
-JOB_TIMEOUT_SECONDS = 180
+JOB_TIMEOUT_SECONDS = 480
+LISTEN_TIMEOUT_SECONDS = 300.0
+LISTEN_MAX_OUTPUT_TOKENS = 16384
 HEALTH_CHECK_SECONDS = 30
 REQUEUE_AFTER = timedelta(minutes=1)
 GIVE_UP_AFTER = timedelta(hours=1)
@@ -108,6 +118,7 @@ async def save_evaluation(
             vocabulary_score=scores[Skill.VOCABULARY],
             coherence_score=scores[Skill.COHERENCE],
             fluency_score=scores[Skill.FLUENCY],
+            pronunciation_score=scores[Skill.PRONUNCIATION],
             metrics=evaluation.metrics.as_dict(),
             feedback=evaluation.feedback(),
             model=evaluation.model,
@@ -117,11 +128,40 @@ async def save_evaluation(
     )
 
 
+def read_recording(path: Path | None) -> bytes:
+    if path is None:
+        return b""
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return b""
+
+
+async def hear_learner(
+    session_id: uuid.UUID,
+    pcm: bytes,
+    listener: AudioJSONModel | None,
+    attempt: int,
+) -> Listening | None:
+    if listener is None or audio_seconds(pcm) < MIN_LISTENING_SECONDS:
+        return None
+    try:
+        return await listen(pcm, listener)
+    except (GeminiError, GeminiFormatError, httpx.HTTPError) as error:
+        if is_retryable(error) and attempt < MAX_TRIES:
+            logger.warning("Pronunciation of %s will retry: %s", session_id, error)
+            raise Retry(defer=RETRY_DELAY_SECONDS * attempt) from error
+        logger.warning("Pronunciation of %s was not checked: %s", session_id, error)
+        return None
+
+
 async def run_evaluation(
     session_id: uuid.UUID,
     judge: JSONModel,
     attempt: int,
     session_factory: SessionFactory = session_scope,
+    listener: AudioJSONModel | None = None,
+    recordings_dir: str | None = None,
 ) -> ReportStatus | None:
     async with session_factory() as db:
         report = await ReportRepository(db).get_for_session(session_id)
@@ -129,8 +169,11 @@ async def run_evaluation(
             return None
         evidence = await load_evidence(db, session_id)
 
+    recording = recording_path(recordings_dir, session_id) if recordings_dir else None
+    pcm = read_recording(recording)
+    listening = await hear_learner(session_id, pcm, listener, attempt)
     try:
-        evaluation = await evaluate(evidence, judge)
+        evaluation = await evaluate(evidence, judge, listening, audio_seconds(pcm))
     except (GeminiError, GeminiFormatError, httpx.HTTPError) as error:
         if is_retryable(error) and attempt < MAX_TRIES:
             logger.warning("Evaluation of %s will retry: %s", session_id, error)
@@ -142,6 +185,8 @@ async def run_evaluation(
 
     async with session_factory() as db:
         await save_evaluation(db, session_id, evaluation)
+    if recording is not None:
+        recording.unlink(missing_ok=True)
     logger.info("Evaluated session %s", session_id)
     return ReportStatus.COMPLETED
 
@@ -174,7 +219,13 @@ async def fail_unstarted_sessions(
 
 
 async def evaluate_session(ctx: dict[str, Any], session_id: str) -> str | None:
-    status = await run_evaluation(uuid.UUID(session_id), ctx["judge"], ctx["job_try"])
+    status = await run_evaluation(
+        uuid.UUID(session_id),
+        ctx["judge"],
+        ctx["job_try"],
+        listener=ctx["listener"],
+        recordings_dir=get_settings().RECORDINGS_DIR,
+    )
     return status.value if status else None
 
 
@@ -197,11 +248,18 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["judge"] = GeminiStructured(
         api_key=gemini_api_key(), model=settings.GEMINI_EVAL_MODEL
     )
+    ctx["listener"] = GeminiStructured(
+        api_key=gemini_api_key(),
+        model=settings.GEMINI_LISTEN_MODEL,
+        max_output_tokens=LISTEN_MAX_OUTPUT_TOKENS,
+        timeout_seconds=LISTEN_TIMEOUT_SECONDS,
+    )
     ctx["rooms"] = LiveKitRoomGateway(settings)
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
     await ctx["judge"].aclose()
+    await ctx["listener"].aclose()
     await engine.dispose()
 
 

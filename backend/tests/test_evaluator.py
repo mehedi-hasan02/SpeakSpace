@@ -10,6 +10,7 @@ from app.modules.reports.evaluator import (
     transcript,
 )
 from app.modules.reports.metrics import TimedLine
+from app.modules.reports.pronunciation import NOT_CHECKED, Listening
 from app.modules.reports.scoring import NOT_ENOUGH_SPEECH, Example, Skill
 
 LEARNER_LINES = [
@@ -151,7 +152,13 @@ async def test_feedback_holds_every_skill() -> None:
 
     feedback = result.feedback()
 
-    assert set(feedback["skills"]) == {"grammar", "vocabulary", "coherence", "fluency"}
+    assert set(feedback["skills"]) == {
+        "grammar",
+        "vocabulary",
+        "coherence",
+        "fluency",
+        "pronunciation",
+    }
     assert feedback["skills"]["grammar"]["examples"][0]["quote"] == (
         "I has been working"
     )
@@ -192,3 +199,52 @@ async def test_bangla_quote_is_kept_as_an_example() -> None:
     assert result.skills[Skill.VOCABULARY].examples == (
         Example("আমি জানি না", "Not English", "I don't know"),
     )
+
+
+async def test_listening_gives_the_pronunciation_score() -> None:
+    example = Example("jero", "Buzz the z.", "zero")
+    listening = Listening(64, "Some words were unclear.", (example,), None)
+
+    result = await evaluate(
+        evidence(LEARNER_LINES * 2), FakeJudge(GOOD_ANSWER), listening, 90.0
+    )
+
+    pronunciation = result.skills[Skill.PRONUNCIATION]
+    assert pronunciation.score == 64
+    assert pronunciation.examples == (example,)
+    assert result.feedback()["skills"]["pronunciation"]["score"] == 64
+
+
+async def test_without_listening_pronunciation_is_not_checked() -> None:
+    result = await evaluate(evidence(LEARNER_LINES * 2), FakeJudge(GOOD_ANSWER))
+
+    assert result.skills[Skill.PRONUNCIATION].score is None
+    assert result.skills[Skill.PRONUNCIATION].summary == NOT_ENOUGH_SPEECH
+
+
+async def test_failed_listening_says_pronunciation_was_not_checked() -> None:
+    result = await evaluate(
+        evidence(LEARNER_LINES * 2), FakeJudge(GOOD_ANSWER), None, 90.0
+    )
+
+    assert result.skills[Skill.PRONUNCIATION].summary == NOT_CHECKED
+
+
+async def test_fillers_heard_in_the_audio_replace_a_lower_transcript_count() -> None:
+    listening = Listening(70, "Clear.", (), 12)
+
+    result = await evaluate(
+        evidence(LEARNER_LINES * 2), FakeJudge(GOOD_ANSWER), listening, 90.0
+    )
+
+    assert result.metrics.filler_count == 12
+    assert result.metrics.fillers_per_100_words == 12.0
+
+
+async def test_transcript_fillers_stay_when_the_audio_heard_fewer() -> None:
+    lines = [f"Um, {line}" for line in LEARNER_LINES] * 2
+    listening = Listening(70, "Clear.", (), 3)
+
+    result = await evaluate(evidence(lines), FakeJudge(GOOD_ANSWER), listening, 90.0)
+
+    assert result.metrics.filler_count == 8

@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,7 +13,9 @@ from app.integrations.gemini.api import GeminiError
 from app.integrations.gemini.structured import GeminiFormatError
 from app.integrations.llm.base import TokenUsage
 from app.modules.reports.models import ReportStatus, SessionReport
+from app.modules.reports.pronunciation import NOT_CHECKED
 from app.modules.reports.repositories import ReportRepository
+from app.modules.reports.scoring import NOT_ENOUGH_SPEECH
 from app.modules.sessions.models import (
     Message,
     PracticeSession,
@@ -20,6 +23,7 @@ from app.modules.sessions.models import (
     Speaker,
     SpeechTranscript,
 )
+from app.realtime.recording import recording_path
 from app.realtime.store import ConversationStore
 from app.workers.evaluator import (
     GAVE_UP_MESSAGE,
@@ -76,6 +80,43 @@ class FakeJudge:
         if self.error:
             raise self.error
         return self.answer
+
+
+LISTENING: dict[str, Any] = {
+    "score": 63,
+    "summary": "Some words were hard to catch.",
+    "mispronounced": [
+        {"heard": "skeling", "intended": "scaling", "tip": "Say scay-ling."}
+    ],
+    "verbatim": "um I have been working uh on the payment service",
+}
+
+
+class FakeListener:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.model = "gemini-3.5-flash"
+        self.usage = TokenUsage()
+        self.error = error
+        self.audio: list[bytes] = []
+
+    async def generate_json(
+        self,
+        system: str,
+        prompt: str,
+        schema: dict[str, Any],
+        audio: bytes | None = None,
+    ) -> dict[str, Any]:
+        assert audio is not None
+        self.audio.append(audio)
+        if self.error:
+            raise self.error
+        return LISTENING
+
+
+def save_recording(directory: Path, session_id: uuid.UUID, seconds: int) -> Path:
+    path = recording_path(str(directory), session_id)
+    path.write_bytes(bytes(16000 * 2 * seconds))
+    return path
 
 
 async def ended_session_with_speech(
@@ -333,3 +374,105 @@ async def test_sweep_measures_the_wait_from_the_last_change_of_the_report(
     assert requeued == []
     report = await report_for(db_session, practice_session.id)
     assert report.status is ReportStatus.PENDING
+
+
+async def test_recording_is_scored_for_pronunciation_and_then_deleted(
+    client: AsyncClient, db_session: AsyncSession, tmp_path: Path
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+    recording = save_recording(tmp_path, practice_session.id, seconds=30)
+    listener = FakeListener()
+
+    status = await run_evaluation(
+        practice_session.id,
+        FakeJudge(ANSWER),
+        1,
+        scope_for(db_session),
+        listener=listener,
+        recordings_dir=str(tmp_path),
+    )
+
+    report = await report_for(db_session, practice_session.id)
+    assert status is ReportStatus.COMPLETED
+    assert report.pronunciation_score == 63
+    pronunciation = report.feedback["skills"]["pronunciation"]
+    assert pronunciation["examples"][0]["suggestion"] == "scaling"
+    assert report.metrics["filler_count"] == 2
+    assert listener.audio[0].startswith(b"RIFF")
+    assert not recording.exists()
+
+
+async def test_busy_listener_is_retried_before_the_last_try(
+    client: AsyncClient, db_session: AsyncSession, tmp_path: Path
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+    recording = save_recording(tmp_path, practice_session.id, seconds=30)
+
+    with pytest.raises(Retry):
+        await run_evaluation(
+            practice_session.id,
+            FakeJudge(ANSWER),
+            1,
+            scope_for(db_session),
+            listener=FakeListener(GeminiError(503, "busy")),
+            recordings_dir=str(tmp_path),
+        )
+
+    report = await report_for(db_session, practice_session.id)
+    assert report.status is ReportStatus.PENDING
+    assert recording.exists()
+
+
+async def test_report_is_still_made_when_the_last_listening_try_fails(
+    client: AsyncClient, db_session: AsyncSession, tmp_path: Path
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+    recording = save_recording(tmp_path, practice_session.id, seconds=30)
+
+    status = await run_evaluation(
+        practice_session.id,
+        FakeJudge(ANSWER),
+        MAX_TRIES,
+        scope_for(db_session),
+        listener=FakeListener(GeminiError(503, "busy")),
+        recordings_dir=str(tmp_path),
+    )
+
+    report = await report_for(db_session, practice_session.id)
+    assert status is ReportStatus.COMPLETED
+    assert report.grammar_score == 66
+    assert report.pronunciation_score is None
+    assert report.feedback["skills"]["pronunciation"]["summary"] == NOT_CHECKED
+    assert not recording.exists()
+
+
+@pytest.mark.parametrize("seconds", [None, 5])
+async def test_missing_or_short_recording_is_not_sent(
+    client: AsyncClient, db_session: AsyncSession, tmp_path: Path, seconds: int | None
+) -> None:
+    practice_session = await ended_session_with_speech(
+        client, db_session, LEARNER_LINES
+    )
+    if seconds is not None:
+        save_recording(tmp_path, practice_session.id, seconds=seconds)
+    listener = FakeListener()
+
+    status = await run_evaluation(
+        practice_session.id,
+        FakeJudge(ANSWER),
+        1,
+        scope_for(db_session),
+        listener=listener,
+        recordings_dir=str(tmp_path),
+    )
+
+    report = await report_for(db_session, practice_session.id)
+    assert status is ReportStatus.COMPLETED
+    assert listener.audio == []
+    assert report.feedback["skills"]["pronunciation"]["summary"] == NOT_ENOUGH_SPEECH

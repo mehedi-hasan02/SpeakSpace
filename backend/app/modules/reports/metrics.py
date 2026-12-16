@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from statistics import mean, median
 from typing import Any
 
@@ -82,6 +82,16 @@ def moving_type_token_ratio(
         for start in range(len(words) - window + 1)
     ]
     return round(mean(ratios), 2)
+
+
+def with_filler_count(metrics: FluencyMetrics, filler_count: int) -> FluencyMetrics:
+    return replace(
+        metrics,
+        filler_count=filler_count,
+        fillers_per_100_words=ratio(
+            filler_count * 100, metrics.learner_words, digits=1
+        ),
+    )
 
 
 def fluency_metrics(

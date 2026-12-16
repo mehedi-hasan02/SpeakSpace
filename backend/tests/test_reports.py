@@ -111,9 +111,10 @@ async def test_completed_report_has_scores_examples_and_metrics(
         "vocabulary": None,
         "coherence": None,
         "fluency": 70,
+        "pronunciation": None,
     }
     assert body["skills"]["grammar"]["examples"][0]["suggestion"] == "We were using"
-    assert body["pronunciation"]["status"] == "unavailable"
+    assert "pronunciation" not in body
     assert body["metrics"]["words_per_minute"] == 93.3
     assert body["strengths"] == ["Stays on topic"]
     assert "error" not in body
@@ -136,7 +137,7 @@ async def test_pending_report_has_status_and_no_results_yet(
     assert body["skills"] == {}
     assert body["metrics"] is None
     assert body["scores"]["overall"] is None
-    assert body["pronunciation"]["status"] == "unavailable"
+    assert body["scores"]["pronunciation"] is None
 
 
 async def test_session_without_a_report_returns_404(
@@ -232,6 +233,7 @@ async def test_progress_without_reports_is_empty(client: AsyncClient) -> None:
         "vocabulary",
         "coherence",
         "fluency",
+        "pronunciation",
     }
     assert body["skills"]["grammar"] == {
         "latest": None,

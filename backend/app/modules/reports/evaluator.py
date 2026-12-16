@@ -2,7 +2,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.integrations.llm.base import JSONModel
-from app.modules.reports.metrics import FluencyMetrics, TimedLine, fluency_metrics
+from app.modules.reports.metrics import (
+    FluencyMetrics,
+    TimedLine,
+    fluency_metrics,
+    with_filler_count,
+)
+from app.modules.reports.pronunciation import Listening, pronunciation_result
 from app.modules.reports.scoring import (
     JUDGED_SKILLS,
     SCORE_BANDS,
@@ -164,8 +170,24 @@ def text_list(value: object) -> list[str]:
     return [item for item in items if item][:MAX_LIST_ITEMS]
 
 
-async def evaluate(evidence: SessionEvidence, judge: JSONModel) -> Evaluation:
+def heard_metrics(
+    evidence: SessionEvidence, listening: Listening | None
+) -> FluencyMetrics:
     metrics = fluency_metrics(evidence.learner_turns, evidence.member_timings())
+    if listening is None or listening.filler_count is None:
+        return metrics
+    if listening.filler_count <= metrics.filler_count:
+        return metrics
+    return with_filler_count(metrics, listening.filler_count)
+
+
+async def evaluate(
+    evidence: SessionEvidence,
+    judge: JSONModel,
+    listening: Listening | None = None,
+    audio_seconds: float = 0.0,
+) -> Evaluation:
+    metrics = heard_metrics(evidence, listening)
     skills_to_judge = judged_skills_with_evidence(metrics)
     answer: dict[str, Any] = {}
     if skills_to_judge:
@@ -181,6 +203,7 @@ async def evaluate(evidence: SessionEvidence, judge: JSONModel) -> Evaluation:
         for skill in JUDGED_SKILLS
     }
     skills[Skill.FLUENCY] = fluency_result(metrics)
+    skills[Skill.PRONUNCIATION] = pronunciation_result(listening, audio_seconds)
     return Evaluation(
         skills=skills,
         overall_score=overall_score([skills[skill].score for skill in Skill]),

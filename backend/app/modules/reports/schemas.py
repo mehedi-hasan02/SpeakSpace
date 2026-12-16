@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-from typing import Literal
 
 from pydantic import BaseModel
 
@@ -18,11 +17,6 @@ class SkillResponse(BaseModel):
     score: int | None
     summary: str
     examples: list[ExampleResponse]
-
-
-class PronunciationResponse(BaseModel):
-    status: Literal["unavailable"] = "unavailable"
-    reason: str = "No audio is stored, so pronunciation is not assessed."
 
 
 class MetricsResponse(BaseModel):
@@ -47,6 +41,7 @@ class ScoresResponse(BaseModel):
     vocabulary: int | None
     coherence: int | None
     fluency: int | None
+    pronunciation: int | None
 
 
 class ReportResponse(BaseModel):
@@ -55,7 +50,6 @@ class ReportResponse(BaseModel):
     status: ReportStatus
     scores: ScoresResponse
     skills: dict[str, SkillResponse]
-    pronunciation: PronunciationResponse
     summary: str
     strengths: list[str]
     next_steps: list[str]

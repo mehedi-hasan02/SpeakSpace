@@ -130,7 +130,6 @@ def evaluation_lines(evaluation: SessionReport | None) -> list[str]:
                 f'      "{example["quote"]}" -> {example["suggestion"]}'
                 f" ({example['issue']})"
             )
-    lines.append("  pronunciation  unavailable (no audio is stored)")
     metrics = ", ".join(f"{key}={value}" for key, value in evaluation.metrics.items())
     lines.append(f"  Metrics: {metrics}")
     return lines

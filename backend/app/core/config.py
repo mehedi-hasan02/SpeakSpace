@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     GEMINI_STT_MODEL: str = "gemini-3.5-transcribe-live"
     GEMINI_TTS_MODEL: str = "gemini-3.8-flash-lite-tts"
     GEMINI_EVAL_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_LISTEN_MODEL: str = "gemini-3.5-flash"
 
     TTS_PROVIDER: Literal["kokoro", "gemini"] = "kokoro"
     KOKORO_URL: str = "http://host.docker.internal:8880"

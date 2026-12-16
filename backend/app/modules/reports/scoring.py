@@ -35,6 +35,7 @@ class Skill(StrEnum):
     VOCABULARY = "vocabulary"
     COHERENCE = "coherence"
     FLUENCY = "fluency"
+    PRONUNCIATION = "pronunciation"
 
 
 JUDGED_SKILLS = (Skill.GRAMMAR, Skill.VOCABULARY, Skill.COHERENCE)

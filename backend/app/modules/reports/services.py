@@ -11,7 +11,6 @@ from app.modules.reports.repositories import ReportRepository, ReportRow
 from app.modules.reports.schemas import (
     MetricsResponse,
     ProgressResponse,
-    PronunciationResponse,
     ReportResponse,
     ReportSummaryResponse,
     ScorePoint,
@@ -34,6 +33,7 @@ def scores_of(report: SessionReport) -> ScoresResponse:
         vocabulary=report.vocabulary_score,
         coherence=report.coherence_score,
         fluency=report.fluency_score,
+        pronunciation=report.pronunciation_score,
     )
 
 
@@ -50,7 +50,6 @@ def report_response(report: SessionReport) -> ReportResponse:
             for skill in Skill
             if skill.value in skills
         },
-        pronunciation=PronunciationResponse(),
         summary=feedback.get("summary", ""),
         strengths=feedback.get("strengths", []),
         next_steps=feedback.get("next_steps", []),
