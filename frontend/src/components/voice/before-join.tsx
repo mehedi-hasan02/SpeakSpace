@@ -1,4 +1,4 @@
-import { HeadphonesIcon, MicIcon, TimerIcon } from "lucide-react";
+import { AudioLinesIcon, HeadphonesIcon, MicIcon, TimerIcon } from "lucide-react";
 
 import { AvatarStack } from "@/components/app/member-avatar";
 import { FormAlert } from "@/components/forms/form-alert";
@@ -59,6 +59,13 @@ export function BeforeJoin({
               <HeadphonesIcon className="size-4" />
             </span>
             Headphones stop the members from hearing themselves.
+          </li>
+          <li className="flex items-center gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-arctic-50 text-primary">
+              <AudioLinesIcon className="size-4" />
+            </span>
+            Your voice is recorded only to check your pronunciation, and deleted as soon as your
+            report is ready.
           </li>
         </ul>
         <div className="mt-4">

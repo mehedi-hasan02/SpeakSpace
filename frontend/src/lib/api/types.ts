@@ -4,7 +4,7 @@ export type ConversationStyle = "formal" | "casual" | "professional";
 export type SessionStatus = "created" | "active" | "ended" | "failed";
 export type ReportStatus = "pending" | "completed" | "failed";
 export type Trend = "up" | "down" | "steady";
-export type SkillName = "grammar" | "vocabulary" | "coherence" | "fluency";
+export type SkillName = "grammar" | "vocabulary" | "coherence" | "fluency" | "pronunciation";
 
 export type User = {
   id: string;
@@ -93,6 +93,7 @@ export type Scores = {
   vocabulary: number | null;
   coherence: number | null;
   fluency: number | null;
+  pronunciation: number | null;
 };
 
 export type Example = {
@@ -119,6 +120,8 @@ export type FluencyMetrics = {
   filler_count: number;
   fillers_per_100_words: number | null;
   lexical_diversity: number | null;
+  non_english_words: number;
+  english_share: number | null;
 };
 
 export type Report = {
@@ -127,7 +130,6 @@ export type Report = {
   status: ReportStatus;
   scores: Scores;
   skills: Partial<Record<SkillName, SkillFeedback>>;
-  pronunciation: { status: "unavailable"; reason: string };
   summary: string;
   strengths: string[];
   next_steps: string[];

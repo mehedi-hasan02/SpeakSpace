@@ -32,15 +32,6 @@ export function ScoreOverview({ report }: { report: Report }) {
             </Card>
           );
         })}
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Pronunciation</CardDescription>
-            <p className="mt-2 text-4xl font-semibold">—</p>
-          </CardHeader>
-          <CardContent className="mt-auto">
-            <p className="text-xs text-muted-foreground">{report.pronunciation.reason}</p>
-          </CardContent>
-        </Card>
       </div>
     </div>
   );

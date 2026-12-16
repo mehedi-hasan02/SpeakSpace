@@ -14,7 +14,7 @@ const TREND_ICONS: Record<Trend, React.ReactNode> = {
 
 export function SkillTrends({ progress }: { progress: Progress }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
       {PROGRESS_SKILLS.map((skill) => {
         const item = progress.skills[skill.key];
         return (

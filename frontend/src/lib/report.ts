@@ -4,7 +4,16 @@ export const SKILLS: { name: SkillName; label: string; hint: string }[] = [
   { name: "grammar", label: "Grammar", hint: "Accuracy of tenses, agreement and word order" },
   { name: "vocabulary", label: "Vocabulary", hint: "Range and precision of your words" },
   { name: "coherence", label: "Coherence", hint: "Answering the question and linking ideas" },
-  { name: "fluency", label: "Fluency", hint: "Measured from your speed, turns and reply time" },
+  {
+    name: "fluency",
+    label: "Fluency",
+    hint: "Measured from your speed, turns, reply time, filler sounds and English use",
+  },
+  {
+    name: "pronunciation",
+    label: "Pronunciation",
+    hint: "Checked from a recording of your voice: how easy you are to understand",
+  },
 ];
 
 export type Metric = {
@@ -29,6 +38,8 @@ export function fluencyMetrics(metrics: FluencyMetrics): Metric[] {
     { label: "Time before answering", value: numberOrDash(metrics.median_reply_delay_seconds, 1, " s") },
     { label: "Your share of talk time", value: percentOrDash(metrics.learner_talk_share) },
     { label: "Word variety", value: percentOrDash(metrics.lexical_diversity) },
+    { label: "Filler sounds", value: String(metrics.filler_count) },
+    { label: "Spoken in English", value: percentOrDash(metrics.english_share) },
   ];
 }
 

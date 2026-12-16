@@ -15,6 +15,8 @@ const METRICS: FluencyMetrics = {
   filler_count: 0,
   fillers_per_100_words: 0,
   lexical_diversity: 0.93,
+  non_english_words: 8,
+  english_share: 0.95,
 };
 
 describe("report helpers", () => {
@@ -29,10 +31,13 @@ describe("report helpers", () => {
     expect(values["Word variety"]).toBe("93%");
   });
 
-  it("does not show filler words, because speech-to-text removes them", () => {
-    const labels = fluencyMetrics({ ...METRICS, filler_count: 5 }).map((item) => item.label);
+  it("shows filler sounds and how much was spoken in English", () => {
+    const values = Object.fromEntries(
+      fluencyMetrics({ ...METRICS, filler_count: 14 }).map((item) => [item.label, item.value]),
+    );
 
-    expect(labels.some((label) => /filler/i.test(label))).toBe(false);
+    expect(values["Filler sounds"]).toBe("14");
+    expect(values["Spoken in English"]).toBe("95%");
   });
 
   it("shows dashes for metrics that could not be measured", () => {
@@ -41,14 +46,22 @@ describe("report helpers", () => {
       words_per_minute: null,
       median_reply_delay_seconds: null,
       lexical_diversity: null,
+      english_share: null,
     }).map((item) => item.value);
 
-    expect(values.filter((value) => value === "—")).toHaveLength(3);
+    expect(values.filter((value) => value === "—")).toHaveLength(4);
   });
 
   it("knows when a report has no scores at all", () => {
     const empty = {
-      scores: { overall: null, grammar: null, vocabulary: null, coherence: null, fluency: null },
+      scores: {
+        overall: null,
+        grammar: null,
+        vocabulary: null,
+        coherence: null,
+        fluency: null,
+        pronunciation: null,
+      },
     } as Report;
 
     expect(hasScores(empty)).toBe(false);

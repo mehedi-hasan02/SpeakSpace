@@ -9,6 +9,7 @@ export const PROGRESS_SKILLS: { key: ScoreKey; label: string }[] = [
   { key: "vocabulary", label: "Vocabulary" },
   { key: "coherence", label: "Coherence" },
   { key: "fluency", label: "Fluency" },
+  { key: "pronunciation", label: "Pronunciation" },
 ];
 
 export type ProgressRow = {
