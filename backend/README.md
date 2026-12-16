@@ -127,7 +127,7 @@ room.
    question again in the same or simpler words, nobody is handed over to, and the line does not
    count as an answer towards the next topic.
 5. The silent teacher saves each learner turn (text, start and end time, word count) to
-   `speech_transcripts`. It never speaks and no audio is stored. Every line, from members and
+   `speech_transcripts`. It never speaks. Every line, from members and
    learner, goes to `messages`.
 6. The session ends after the wrap-up line, when the learner leaves, or through
    `POST /sessions/{id}/end`. After the wrap-up line the agent waits one second, sets the
@@ -171,9 +171,11 @@ from **Kokoro**, a free open-source voice model that runs on your own machine:
 
 | Job            | Model (default)              | How it is called                                       |
 | -------------- | ---------------------------- | ------------------------------------------------------ |
-| Speech-to-text | `gemini-3.5-transcribe-live` | LiveKit's Gemini STT plugin, verbatim mode             |
+| Speech-to-text | `gemini-3.5-transcribe-live` | LiveKit's Gemini STT plugin, verbatim mode, English and Bangla (`en-US`, `bn-BD`) |
 | Member lines   | `gemini-3.5-flash-lite`      | `app/integrations/gemini/llm.py`, minimal thinking     |
 | Text-to-speech | Kokoro-82M (`TTS_PROVIDER=kokoro`) | `app/integrations/kokoro/tts.py`, one streaming request per line |
+| Evaluation     | `gemini-3.5-flash-lite`      | `app/integrations/gemini/structured.py`, JSON answer   |
+| Pronunciation  | `gemini-3.5-flash`           | the same class, with the learner's recording as WAV    |
 
 On a Mac, Kokoro runs on the GPU outside Docker (see `kokoro/README.md`); start it with
 `./kokoro/run.sh` before a voice session. The agent reaches it at `KOKORO_URL`. If it is not running,
@@ -185,7 +187,7 @@ Each member's Gemini voice name is mapped to a Kokoro voice of the same gender
 the same Kokoro voice, the second gets another one. Beginners hear the members a little slower.
 
 With Kokoro, a session fits Gemini's free tier: about 40 chat requests for a 10-minute session, one
-speech-to-text stream (carrying only the learner's speech) and one evaluation request. Check your limits at https://ai.dev/rate-limit.
+speech-to-text stream (carrying only the learner's speech) and one evaluation request and one pronunciation request. Check your limits at https://ai.dev/rate-limit.
 The free tier may use what is sent to improve Google's products, so use a paid key before real
 learners practise.
 
@@ -203,22 +205,40 @@ seconds after the session ends, so the last speech segment is saved first.
    speaking, words per turn, the share of very short turns, the time between a member finishing
    and the learner starting, and the learner's share of talk time. Fixed bands turn speed, turn
    length and reply time into a 0–100 score (`scoring.py`). The variety of words is counted and
-   shown but does not change any score. Filler words (um, uh, er) are counted but not shown and do
-   not change any score: a real 10-minute test confirmed that Gemini speech-to-text removes "um"
-   and "uh" even in verbatim mode (it keeps repeated words such as "I I I"), so the count is almost
-   always 0.
+   shown but does not change any score. Fluency is marked strictly: points come off for frequent
+   filler sounds (none up to 2 per 100 words, 25 at 10 per 100, 40 at 20 or more) and for words
+   that are not English (10 at 5% of the words, 35 at 20%, 60 at half). Speech-to-text allows
+   English and Bangla, so Bangla arrives in its own script and is counted
+   (`app/core/words.py` counts the South Asian scripts; `english_share` is the English part).
+   Live speech-to-text drops most fillers, so the filler count is the larger of the transcript's
+   count and the one from the pronunciation check (step 4).
 3. **Grammar, vocabulary and coherence** come from one Gemini call (`GEMINI_EVAL_MODEL`) that must
    answer as JSON matching a schema. Each skill has a 0–100 score or `null`, a short summary and
-   examples quoted from the learner.
-4. Rules keep the scores honest:
-   - Below about 40 learner words or 3 turns, nothing is scored and Gemini is not called.
-     Vocabulary needs at least 60 words.
+   examples quoted from the learner. The prompt asks for a strict, IELTS-like examiner: fillers
+   and false starts count against coherence, and every non-English word lowers vocabulary and
+   coherence, with the English way to say it as an example.
+4. **Pronunciation** is judged from audio, because a transcript always shows the word the learner
+   meant, not how it sounded. The agent saves the learner's speech (the same audio speech-to-text
+   gets, 16 kHz mono, at most 15 minutes) to `RECORDINGS_DIR/<session id>.pcm` on the shared
+   `recordings` volume (`app/realtime/recording.py`). The evaluator sends it as WAV to
+   `GEMINI_LISTEN_MODEL` (`app/modules/reports/pronunciation.py`), which returns a score, up to
+   three mispronounced words (how each sounded, the word meant and a tip) and a word-for-word
+   transcript; the code counts the fillers in it, because the model counts badly. An accent alone
+   is not an error: a word counts as wrong when a listener could mishear it. Recordings under 20
+   seconds are not sent. The recording is deleted as soon as the report is saved, and a job every
+   hour deletes any recording older than a day (failed sessions, failed reports). If the check
+   still fails on the last try, the report is saved without a pronunciation score.
+   `gemini-3.5-flash-lite` was not good enough for this: it heard Bangla as Hindi and invented
+   fillers. On a recording that repeats one clip for 15 minutes even `gemini-3.5-flash` counted
+   fewer fillers than were said, so treat the count on long recordings as a lower bound.
+5. Rules keep the scores honest:
+   - Below about 40 English words or 3 turns, nothing is scored from the transcript and
+     `GEMINI_EVAL_MODEL` is not called. Vocabulary needs at least 60 words.
    - An example is kept only if its quote really appears in what the learner said.
    - Scores are clamped to 0–100; the overall score needs at least two scored skills.
-   - Pronunciation is always reported as `unavailable`, because no audio is stored.
-5. The report is saved as `completed`. Quota and server errors are retried up to 3 times; after
+6. The report is saved as `completed`. Quota and server errors are retried up to 3 times; after
    that, or for errors that will not pass, the report is saved as `failed`.
-6. The learner can ask for a failed report again with `POST /sessions/{id}/report/retry`. The report
+7. The learner can ask for a failed report again with `POST /sessions/{id}/report/retry`. The report
    goes back to `pending` and is queued again. Each report allows 3 such retries (`retries_left` in
    the report); after that the endpoint answers 429 with code `REPORT_RETRY_LIMIT`, and a report
    that did not fail answers 409 with `REPORT_NOT_FAILED`.
@@ -323,6 +343,8 @@ file; see `.env.example` for the full list.
 | `TTS_PROVIDER`       | `kokoro` (default, free and local) or `gemini`            |
 | `KOKORO_URL`         | Kokoro server address (default `http://host.docker.internal:8880`) |
 | `GEMINI_EVAL_MODEL`  | Model that judges grammar, vocabulary and coherence (default `gemini-3.5-flash-lite`, which fits the free tier) |
+| `GEMINI_LISTEN_MODEL` | Model that judges pronunciation from the recording (default `gemini-3.5-flash`) |
+| `RECORDINGS_DIR`     | Folder for learner recordings, shared by the agent and the evaluator (default `/recordings`) |
 | `AGENT_IDLE_PROCESSES` | Warm job processes the worker keeps ready (default 1)   |
 | `DAILY_SESSION_LIMIT` | Sessions a user can start in 24 hours (default 3, `0` for no limit) |
 
