@@ -264,3 +264,28 @@ async def test_next_turn_speaks_after_a_failed_line() -> None:
     await hand_over(conversation, session)
 
     assert member_lines(conversation) == ["Sarah", "Alex"]
+
+
+async def test_no_new_turn_starts_right_after_a_failed_line() -> None:
+    session = FakeSession()
+    llm = FakeLLM(failing=frozenset({0}))
+    conversation = conversation_for(session, llm)
+    conversation.origin = time.time() - SETUP.planned_minutes * 60
+
+    await hand_over(conversation, session)
+
+    assert conversation.waiting_turn() is None
+
+
+async def test_wrap_up_is_tried_again_after_the_pause() -> None:
+    session = FakeSession()
+    llm = FakeLLM(failing=frozenset({0}))
+    conversation = conversation_for(session, llm)
+    conversation.origin = time.time() - SETUP.planned_minutes * 60
+    await hand_over(conversation, session)
+
+    conversation.watch_paused_until = time.time()
+
+    turn = conversation.waiting_turn()
+    assert turn is not None
+    assert turn.move == Move.WRAP_UP

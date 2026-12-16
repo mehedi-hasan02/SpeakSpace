@@ -46,6 +46,7 @@ ACTIVE_SPEAKER_ID = "active_speaker_id"
 ACTIVE_SPEAKER_NAME = "active_speaker_name"
 WATCH_INTERVAL_SECONDS = 1.0
 OVERTIME_SECONDS = 30.0
+UNHEARD_LINE_PAUSE_SECONDS = 8.0
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,7 @@ class Conversation:
         self.watch_task: asyncio.Task[None] | None = None
         self.background: set[asyncio.Task[Any]] = set()
         self.last_activity_at = origin
+        self.watch_paused_until = 0.0
         self.learner_speaking = False
         self.speaking_member_id: uuid.UUID | None = None
         self.playout_started_at: float | None = None
@@ -233,6 +235,7 @@ class Conversation:
                 return
             line = await self.speak(next_turn, yields_to_learner=follow_up)
             if line is None:
+                self.watch_paused_until = time.time() + UNHEARD_LINE_PAUSE_SECONDS
                 return
             self.record_member_line(next_turn, line)
             if next_turn.move == Move.WRAP_UP:
@@ -302,12 +305,16 @@ class Conversation:
             if self.elapsed() >= self.state.planned_seconds + OVERTIME_SECONDS:
                 self.finished.set()
                 return
-            if self.is_busy():
-                continue
-            silence = time.time() - self.last_activity_at
-            turn = turn_while_waiting(self.state, self.rules, self.elapsed(), silence)
+            turn = self.waiting_turn()
             if turn is not None:
                 self.run_turn(turn)
+
+    def waiting_turn(self) -> Turn | None:
+        now = time.time()
+        if self.is_busy() or now < self.watch_paused_until:
+            return None
+        silence = now - self.last_activity_at
+        return turn_while_waiting(self.state, self.rules, self.elapsed(), silence)
 
 
 class ConversationAgent(Agent):
