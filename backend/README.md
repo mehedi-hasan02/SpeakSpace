@@ -143,6 +143,13 @@ A member replies only after the learner has been quiet for at least 0.6 seconds
 (`TURN_END_MIN_SILENCE_SECONDS`), which gives slow speech-to-text time to catch up before the turn
 is decided.
 
+If Gemini is busy when a member's line is requested (429 or a 5xx answer), the line is asked for
+once more after half a second. If it still fails, or fails for another reason, that member stays
+quiet, the agent logs "<member> could not speak" and no new line starts for 8 seconds, so a busy
+model is not asked again every second. A learner who speaks still gets an answer at once. A line's
+text must always end without an error (`collect_text` makes sure of that): if it raises, LiveKit
+never ends the text-to-speech input and the session goes silent until its time runs out.
+
 Speech-to-text is paid by the second of audio, so it gets only the learner's speech
 (`app/realtime/speech_gate.py`). A second Silero stream listens to the learner's microphone. When
 speech starts, the half second before it is sent first, so no first word is lost; after the speech
