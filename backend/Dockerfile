@@ -48,6 +48,10 @@ FROM python:3.13-slim AS runtime
 
 RUN groupadd --system app && useradd --system --gid app --create-home app
 
+# The agent saves the learner's speech here until the evaluator has made the
+# report. A new named volume copies this folder's owner, so the app user can write.
+RUN mkdir /recordings && chown app:app /recordings
+
 WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv

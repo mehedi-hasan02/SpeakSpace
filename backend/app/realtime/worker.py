@@ -30,6 +30,7 @@ from app.integrations.llm.base import LLMProvider
 from app.modules.sessions.models import SessionStatus
 from app.realtime.conversation import Conversation, ConversationAgent
 from app.realtime.farewell import see_learner_out
+from app.realtime.recording import recording_path
 from app.realtime.store import ConversationStore
 from app.realtime.teacher import SilentTeacher
 from app.realtime.voices import ensure_ready, member_tts, voice_setup
@@ -180,7 +181,11 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
     ctx.add_shutdown_callback(finalize)
 
     await session.start(
-        ConversationAgent(conversation, ctx.proc.userdata["vad"]),
+        ConversationAgent(
+            conversation,
+            ctx.proc.userdata["vad"],
+            recording_path(settings.RECORDINGS_DIR, session_id),
+        ),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             participant_identity=learner.identity,

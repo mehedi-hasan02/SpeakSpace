@@ -4,6 +4,7 @@ import time
 import uuid
 from collections.abc import AsyncIterable, AsyncIterator, Coroutine
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from livekit import rtc
@@ -36,6 +37,7 @@ from app.realtime.personas import (
     build_member_prompt,
     delivery_style,
 )
+from app.realtime.recording import LearnerRecording, recorded
 from app.realtime.repeat_request import is_repeat_request
 from app.realtime.speech_gate import SpeechGate
 from app.realtime.store import ConversationSetup, ConversationStore
@@ -325,15 +327,23 @@ class Conversation:
 
 
 class ConversationAgent(Agent):
-    def __init__(self, conversation: Conversation, voice_detector: vad.VAD) -> None:
+    def __init__(
+        self,
+        conversation: Conversation,
+        voice_detector: vad.VAD,
+        recording_path: Path | None = None,
+    ) -> None:
         super().__init__(instructions="")
         self.conversation = conversation
         self.voice_detector = voice_detector
+        self.recording_path = recording_path
 
     def stt_node(
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
     ) -> AsyncIterable[stt.SpeechEvent]:
         speech = SpeechGate(self.voice_detector).filter(audio)
+        if self.recording_path is not None:
+            speech = recorded(speech, LearnerRecording(self.recording_path))
         return Agent.default.stt_node(self, speech, model_settings)
 
     async def on_user_turn_completed(

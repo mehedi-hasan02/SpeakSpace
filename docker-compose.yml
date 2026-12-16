@@ -95,6 +95,8 @@ services:
     <<: *backend
     command: ["python", "-m", "app.realtime.worker", "start"]
     restart: unless-stopped
+    volumes:
+      - recordings:/recordings
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -121,6 +123,8 @@ services:
     <<: *backend
     command: ["arq", "app.workers.evaluator.WorkerSettings"]
     restart: unless-stopped
+    volumes:
+      - recordings:/recordings
     depends_on:
       db:
         condition: service_healthy
@@ -152,3 +156,4 @@ services:
 volumes:
   db-data:
   redis-data:
+  recordings:

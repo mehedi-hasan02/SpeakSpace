@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     TTS_PROVIDER: Literal["kokoro", "gemini"] = "kokoro"
     KOKORO_URL: str = "http://host.docker.internal:8880"
 
+    RECORDINGS_DIR: str = "/recordings"
+
     @property
     def DATABASE_URL(self) -> URL:
         return URL.create(
