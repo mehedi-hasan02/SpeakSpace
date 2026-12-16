@@ -155,7 +155,11 @@ Speech-to-text is paid by the second of audio, so it gets only the learner's spe
 speech starts, the half second before it is sent first, so no first word is lost; after the speech
 ends, one more second is sent so Gemini can finish the turn. In three 5-minute bot sessions it got
 33–38% of the learner's audio, and the final transcript arrived as fast as without the gate (about
-1.4 seconds after the learner stopped).
+1.4 seconds after the learner stopped). Gemini closes a stream that gets no audio for about 60
+seconds, and LiveKit ends the session after four such closes in a row, so after 20 seconds without
+sending anything the gate sends one frame of pure silence, the size of a microphone frame, to keep
+the stream open. Silence rather than real background sound, because Gemini can invent words from
+noise.
 
 Speech-to-text, member lines and the evaluator use Gemini with one API key. Member voices come
 from **Kokoro**, a free open-source voice model that runs on your own machine:
