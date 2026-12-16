@@ -121,6 +121,11 @@ room.
    talking before that answer is heard, the answer is dropped and the learner's turn goes on as
    usual. The chat model only writes the chosen member's short line. Each line's prompt lists the
    questions members already asked in the session (the latest 12), so they ask something new.
+   A short learner line that asks to hear something again ("can you repeat?", "pardon?", "I didn't
+   catch that", or Bangla such as "আবার বলো" or "বুঝিনি"; the phrases live in
+   `app/realtime/repeat_request.py`) is the exception. The member who spoke last asks their last
+   question again in the same or simpler words, nobody is handed over to, and the line does not
+   count as an answer towards the next topic.
 5. The silent teacher saves each learner turn (text, start and end time, word count) to
    `speech_transcripts`. It never speaks and no audio is stored. Every line, from members and
    learner, goes to `messages`.
