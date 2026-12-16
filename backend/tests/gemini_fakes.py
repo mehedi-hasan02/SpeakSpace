@@ -9,20 +9,29 @@ from app.integrations.gemini.api import GEMINI_API_URL
 
 class FakeGemini:
     def __init__(
-        self, chunks: list[dict[str, Any]], status_code: int = 200, error: str = ""
+        self,
+        chunks: list[dict[str, Any]],
+        status_code: int = 200,
+        error: str = "",
+        failures: tuple[int, ...] = (),
     ) -> None:
         self.chunks = chunks
         self.status_code = status_code
         self.error = error
+        self.failures = failures
         self.requests: list[dict[str, Any]] = []
         self.paths: list[str] = []
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(json.loads(request.content))
         self.paths.append(request.url.path)
-        if self.status_code != 200:
-            body = {"error": {"code": self.status_code, "message": self.error}}
-            return httpx.Response(self.status_code, json=body)
+        attempt = len(self.requests) - 1
+        status_code = (
+            self.failures[attempt] if attempt < len(self.failures) else self.status_code
+        )
+        if status_code != 200:
+            body = {"error": {"code": status_code, "message": self.error}}
+            return httpx.Response(status_code, json=body)
         events = "".join(f"data: {json.dumps(chunk)}\r\n\r\n" for chunk in self.chunks)
         return httpx.Response(200, content=events.encode())
 

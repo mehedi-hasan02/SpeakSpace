@@ -49,9 +49,15 @@ async def test_request_carries_system_prompt_limits_and_minimal_thinking() -> No
     assert request["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
 
 
-async def test_quota_error_is_raised_with_its_status() -> None:
+def quick_llm(fake: FakeGemini) -> GeminiLLM:
+    return GeminiLLM(
+        "key", "gemini-3.5-flash-lite", retry_delay_seconds=0, client=fake.client()
+    )
+
+
+async def test_quota_error_is_raised_with_its_status_after_one_retry() -> None:
     fake = FakeGemini([], status_code=429, error="You exceeded your current quota")
-    llm = GeminiLLM("key", "gemini-3.5-flash-lite", client=fake.client())
+    llm = quick_llm(fake)
 
     with pytest.raises(GeminiError) as raised:
         await collect(llm)
@@ -59,3 +65,34 @@ async def test_quota_error_is_raised_with_its_status() -> None:
     assert raised.value.status_code == 429
     assert raised.value.retryable is True
     assert "quota" in raised.value.message
+    assert len(fake.requests) == 2
+
+
+async def test_busy_model_is_asked_again() -> None:
+    fake = FakeGemini([text_chunk("Good point.")], failures=(503,))
+    llm = quick_llm(fake)
+
+    assert await collect(llm) == "Good point."
+    assert len(fake.requests) == 2
+
+
+async def test_busy_model_error_is_raised_when_the_retry_fails_too() -> None:
+    fake = FakeGemini([], status_code=503, error="high demand")
+    llm = quick_llm(fake)
+
+    with pytest.raises(GeminiError) as raised:
+        await collect(llm)
+
+    assert raised.value.status_code == 503
+    assert len(fake.requests) == 2
+
+
+async def test_bad_request_is_not_asked_again() -> None:
+    fake = FakeGemini([], status_code=400, error="Invalid argument")
+    llm = quick_llm(fake)
+
+    with pytest.raises(GeminiError) as raised:
+        await collect(llm)
+
+    assert raised.value.status_code == 400
+    assert len(fake.requests) == 1

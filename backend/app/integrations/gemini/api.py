@@ -45,15 +45,21 @@ def generate_path(model: str) -> str:
     return f"/models/{model}:generateContent"
 
 
-async def raise_for_error(response: httpx.Response) -> None:
+async def response_error(response: httpx.Response) -> GeminiError | None:
     if response.status_code == 200:
-        return
+        return None
     body = (await response.aread()).decode(errors="replace")
     try:
         message = json.loads(body)["error"]["message"]
     except (ValueError, KeyError, TypeError):
         message = body[:300]
-    raise GeminiError(response.status_code, message)
+    return GeminiError(response.status_code, message)
+
+
+async def raise_for_error(response: httpx.Response) -> None:
+    error = await response_error(response)
+    if error is not None:
+        raise error
 
 
 async def stream_chunks(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
