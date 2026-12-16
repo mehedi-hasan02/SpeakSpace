@@ -1,3 +1,4 @@
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,8 @@ from app.realtime.store import ConversationStore
 from app.workers.evaluator import (
     GAVE_UP_MESSAGE,
     MAX_TRIES,
+    RECORDING_KEEP,
+    delete_old_recordings,
     requeue_pending,
     run_evaluation,
 )
@@ -476,3 +479,25 @@ async def test_missing_or_short_recording_is_not_sent(
     assert status is ReportStatus.COMPLETED
     assert listener.audio == []
     assert report.feedback["skills"]["pronunciation"]["summary"] == NOT_ENOUGH_SPEECH
+
+
+def test_recordings_older_than_a_day_are_deleted(tmp_path: Path) -> None:
+    now = datetime.now(UTC)
+    old = save_recording(tmp_path, uuid.uuid4(), seconds=1)
+    fresh = save_recording(tmp_path, uuid.uuid4(), seconds=1)
+    other = tmp_path / "notes.txt"
+    other.write_text("keep")
+    too_old = (now - RECORDING_KEEP - timedelta(minutes=1)).timestamp()
+    os.utime(old, (too_old, too_old))
+    os.utime(other, (too_old, too_old))
+
+    deleted = delete_old_recordings(tmp_path, now)
+
+    assert deleted == 1
+    assert not old.exists()
+    assert fresh.exists()
+    assert other.exists()
+
+
+def test_missing_recordings_folder_is_fine(tmp_path: Path) -> None:
+    assert delete_old_recordings(tmp_path / "missing", datetime.now(UTC)) == 0

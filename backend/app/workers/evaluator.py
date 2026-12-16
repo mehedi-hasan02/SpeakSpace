@@ -58,6 +58,7 @@ REQUEUE_AFTER = timedelta(minutes=1)
 GIVE_UP_AFTER = timedelta(hours=1)
 GAVE_UP_MESSAGE = "The evaluation did not finish in time."
 UNSTARTED_SESSION_LIMIT = timedelta(minutes=6)
+RECORDING_KEEP = timedelta(hours=24)
 
 EvaluationError = GeminiError | GeminiFormatError | httpx.HTTPError
 
@@ -218,6 +219,18 @@ async def fail_unstarted_sessions(
     return room_names
 
 
+def delete_old_recordings(directory: Path, now: datetime) -> int:
+    if not directory.is_dir():
+        return 0
+    oldest_kept = (now - RECORDING_KEEP).timestamp()
+    deleted = 0
+    for recording in directory.glob("*.pcm"):
+        if recording.stat().st_mtime < oldest_kept:
+            recording.unlink(missing_ok=True)
+            deleted += 1
+    return deleted
+
+
 async def evaluate_session(ctx: dict[str, Any], session_id: str) -> str | None:
     status = await run_evaluation(
         uuid.UUID(session_id),
@@ -241,6 +254,14 @@ async def sweep_sessions(ctx: dict[str, Any]) -> int:
     async with session_scope() as db:
         room_names = await fail_unstarted_sessions(db, ctx["rooms"], datetime.now(UTC))
     return len(room_names)
+
+
+async def sweep_recordings(ctx: dict[str, Any]) -> int:
+    directory = Path(get_settings().RECORDINGS_DIR)
+    deleted = delete_old_recordings(directory, datetime.now(UTC))
+    if deleted:
+        logger.info("Deleted %s old recordings", deleted)
+    return deleted
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -275,6 +296,7 @@ class WorkerSettings:
     cron_jobs = [
         cron(sweep_reports, second=0, run_at_startup=True),
         cron(sweep_sessions, second=30, run_at_startup=True),
+        cron(sweep_recordings, minute=15, second=15, run_at_startup=True),
     ]
     on_startup = startup
     on_shutdown = shutdown
