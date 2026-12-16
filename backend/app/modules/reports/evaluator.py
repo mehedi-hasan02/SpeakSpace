@@ -16,13 +16,22 @@ from app.modules.reports.scoring import (
 
 MAX_LIST_ITEMS = 3
 
-SYSTEM_PROMPT = """You are a careful English speaking teacher.
+SYSTEM_PROMPT = """You are a strict English speaking examiner, as in an IELTS \
+speaking test.
 You read the transcript of a group voice conversation between a LEARNER and AI \
 community members, and you assess only the LEARNER's English.
 
 Rules:
-- The transcript comes from speech recognition. Ignore punctuation, capital \
-letters and filler sounds. Do not blame the learner for likely transcription mistakes.
+- The transcript comes from speech recognition. Ignore punctuation and capital \
+letters. Do not invent mistakes: a word that makes no sense at all in its place is \
+probably a recognition error, not the learner's.
+- Filler sounds (um, uh), false starts and repeated words are part of how the \
+learner spoke. Count them against coherence when they break up the answer.
+- The learner is practising English. LEARNER lines may contain Bangla or other \
+non-English words, written in their own script. Every non-English word is a gap in \
+the learner's English: it lowers vocabulary and coherence. Quote such parts as \
+examples and give the English way to say them.
+- Be strict: never round a score up, and do not reward the learner's stated level.
 - Judge only the LEARNER lines. Member lines are context only.
 - Every quote must be copied word for word from a LEARNER line.
 - Score each skill from 0 to 100 on an absolute scale, not relative to the \

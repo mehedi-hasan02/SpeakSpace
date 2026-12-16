@@ -34,7 +34,7 @@ STEADY_LEARNER = FluencyMetrics(
     english_share=1.0,
 )
 
-LEARNER_TEXT = "I has worked on the payment service. We was using Postgres!"
+LEARNER_TEXT = "I has worked on the payment service. We was using Postgres! আমি জানি না।"
 
 
 def test_too_few_words_means_no_scores_at_all() -> None:
@@ -168,6 +168,7 @@ def test_fluency_summary_states_the_measured_numbers() -> None:
         ("we was using postgres", True),
         ("We’re using Postgres", False),
         ("has wor", False),
+        ("আমি জানি না", True),
         ("", False),
     ],
 )

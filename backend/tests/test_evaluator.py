@@ -156,3 +156,39 @@ async def test_feedback_holds_every_skill() -> None:
         "I has been working"
     )
     assert feedback["summary"] == "Good ideas, watch your verbs."
+
+
+async def test_judge_is_told_to_count_fillers_and_non_english_words() -> None:
+    judge = FakeJudge(GOOD_ANSWER)
+
+    await evaluate(evidence(LEARNER_LINES * 2), judge)
+
+    system = judge.calls[0][0]
+    assert "strict" in system
+    assert "Filler sounds (um, uh)" in system
+    assert "non-English" in system
+    assert "Ignore punctuation and capital letters" in system
+
+
+async def test_bangla_quote_is_kept_as_an_example() -> None:
+    lines = [*LEARNER_LINES, "I like my job because আমি জানি না, it is hard."] * 2
+    answer = {
+        **GOOD_ANSWER,
+        "vocabulary": {
+            "score": 55,
+            "summary": "You switched to Bangla.",
+            "examples": [
+                {
+                    "quote": "আমি জানি না",
+                    "issue": "Not English",
+                    "suggestion": "I don't know",
+                }
+            ],
+        },
+    }
+
+    result = await evaluate(evidence(lines), FakeJudge(answer))
+
+    assert result.skills[Skill.VOCABULARY].examples == (
+        Example("আমি জানি না", "Not English", "I don't know"),
+    )

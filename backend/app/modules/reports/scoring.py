@@ -4,6 +4,7 @@ from enum import StrEnum
 from statistics import mean
 from typing import Any
 
+from app.core.words import SOUTH_ASIAN_LETTERS
 from app.modules.reports.metrics import FluencyMetrics
 from app.modules.reports.models import MAX_SCORE, MIN_SCORE
 
@@ -157,7 +158,7 @@ def fluency_result(metrics: FluencyMetrics) -> SkillResult:
 
 def normalized(text: str) -> str:
     text = text.lower().replace("’", "'")
-    return " ".join(re.sub(r"[^a-z0-9' ]+", " ", text).split())
+    return " ".join(re.sub(f"[^a-z0-9'{SOUTH_ASIAN_LETTERS} ]+", " ", text).split())
 
 
 def quote_is_from_learner(quote: str, learner_text: str) -> bool:
