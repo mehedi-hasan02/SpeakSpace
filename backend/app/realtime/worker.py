@@ -41,6 +41,7 @@ LEARNER_JOIN_TIMEOUT_SECONDS = 300.0
 HEALTH_PORT = 8081
 INTERRUPTION_MIN_WORDS = 1
 TURN_END_MIN_SILENCE_SECONDS = 0.6
+SPEECH_LANGUAGES = ("en-US", "bn-BD")
 
 
 def session_id_from(metadata: str) -> uuid.UUID:
@@ -131,7 +132,7 @@ async def converse(ctx: JobContext, store: ConversationStore) -> None:
     session: AgentSession[None] = AgentSession(
         stt=GeminiSTT(
             model=settings.GEMINI_STT_MODEL,
-            language="en-US",
+            language_codes=list(SPEECH_LANGUAGES),
             mode="verbatim",
             api_key=api_key,
         ),
