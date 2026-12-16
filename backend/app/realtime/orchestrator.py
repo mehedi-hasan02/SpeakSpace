@@ -10,6 +10,7 @@ class Move(StrEnum):
     ANSWER_COLLEAGUE = "answer_colleague"
     NEW_TOPIC = "new_topic"
     NUDGE = "nudge"
+    REPEAT_QUESTION = "repeat_question"
     WRAP_UP = "wrap_up"
 
 
@@ -64,9 +65,10 @@ class ConversationState:
         total = self.learner_seconds + sum(self.member_seconds.values())
         return self.learner_seconds / total if total else 0.0
 
-    def record_learner_turn(self, seconds: float) -> None:
+    def record_learner_turn(self, seconds: float, answered: bool = True) -> None:
         self.learner_seconds += seconds
-        self.learner_turns_on_topic += 1
+        if answered:
+            self.learner_turns_on_topic += 1
         self.nudges = 0
 
     def record_member_turn(self, turn: Turn, seconds: float) -> None:
@@ -127,11 +129,21 @@ def new_topic_turn(state: ConversationState, rules: Rules) -> Turn:
     )
 
 
+def repeat_turn(state: ConversationState) -> Turn:
+    speaker = state.last_member_id or state.member_ids[0]
+    return Turn(speaker, Move.REPEAT_QUESTION, state.current_topic)
+
+
 def turn_after_learner(
-    state: ConversationState, rules: Rules, elapsed_seconds: float
+    state: ConversationState,
+    rules: Rules,
+    elapsed_seconds: float,
+    wants_repeat: bool = False,
 ) -> Turn:
     if is_time_to_wrap_up(state, rules, elapsed_seconds):
         return wrap_up_turn(state)
+    if wants_repeat:
+        return repeat_turn(state)
     if state.learner_turns_on_topic >= rules.learner_turns_per_topic:
         return new_topic_turn(state, rules)
 

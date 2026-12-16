@@ -147,6 +147,11 @@ class FakeStore:
         return None
 
 
+class FakeTeacher:
+    async def hear(self, text: str, started_at: float, stopped_at: float) -> None:
+        return None
+
+
 class FakeVoices:
     def use_voice(self, voice: str, style: str | None = None) -> None:
         return None
@@ -166,7 +171,7 @@ def conversation_for(session: FakeSession, llm: FakeLLM) -> Conversation:
         tts=FakeVoices(),
         llm_provider=llm,
         store=cast(Any, FakeStore()),
-        teacher=cast(Any, None),
+        teacher=cast(Any, FakeTeacher()),
         origin=time.time(),
     )
 
@@ -289,3 +294,21 @@ async def test_wrap_up_is_tried_again_after_the_pause() -> None:
     turn = conversation.waiting_turn()
     assert turn is not None
     assert turn.move == Move.WRAP_UP
+
+
+async def test_request_to_repeat_goes_back_to_the_last_member() -> None:
+    session = FakeSession()
+    llm = FakeLLM()
+    conversation = await run_hand_over(session, llm)
+    turns_on_topic = conversation.state.learner_turns_on_topic
+
+    now = time.time()
+    conversation.learner_finished("Sorry, can you repeat that?", now - 1, now)
+    assert conversation.turn_task is not None
+    async with asyncio.timeout(2):
+        await conversation.turn_task
+        await asyncio.gather(*session.tasks)
+
+    assert member_lines(conversation) == ["Sarah", "Alex", "Rahim", "Alex"]
+    assert "asked you to say that again" in llm.prompts[-1]
+    assert conversation.state.learner_turns_on_topic == turns_on_topic

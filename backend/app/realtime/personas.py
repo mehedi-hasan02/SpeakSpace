@@ -114,6 +114,11 @@ def recent_history(history: Sequence[HistoryLine]) -> str:
     return "\n".join(lines)
 
 
+def questions_in(text: str) -> list[str]:
+    sentences = SENTENCE_BREAK.split(" ".join(text.split()))
+    return [sentence for sentence in sentences if sentence.endswith("?")]
+
+
 def asked_questions(
     history: Sequence[HistoryLine], member_names: set[str]
 ) -> list[str]:
@@ -121,10 +126,20 @@ def asked_questions(
     for line in history:
         if line.speaker_name not in member_names:
             continue
-        for sentence in SENTENCE_BREAK.split(" ".join(line.text.split())):
-            if sentence.endswith("?") and sentence not in questions:
-                questions.append(sentence)
+        for question in questions_in(line.text):
+            if question not in questions:
+                questions.append(question)
     return questions[-MAX_ASKED_QUESTIONS:]
+
+
+def last_question(history: Sequence[HistoryLine], speaker_name: str) -> str | None:
+    for line in reversed(history):
+        if line.speaker_name != speaker_name:
+            continue
+        questions = questions_in(line.text)
+        if questions:
+            return questions[-1]
+    return None
 
 
 def repeat_guard(turn: Turn, questions: Sequence[str]) -> str:
@@ -137,8 +152,25 @@ def repeat_guard(turn: Turn, questions: Sequence[str]) -> str:
     )
 
 
+def repeat_instruction(learner_name: str, question: str | None) -> str:
+    if question is None:
+        return (
+            f"{learner_name} asked you to say that again. Repeat your last point "
+            "slowly in simpler words. Do not ask anything new."
+        )
+    return (
+        f"{learner_name} did not catch your question and asked you to repeat it. "
+        f'Your question was: "{question}" Ask it again slowly and clearly, with '
+        "the same meaning, in the same or simpler words. Do not ask a different "
+        "question and do not change the topic."
+    )
+
+
 def move_instruction(
-    turn: Turn, members: dict[uuid.UUID, MemberPersona], learner_name: str
+    turn: Turn,
+    members: dict[uuid.UUID, MemberPersona],
+    learner_name: str,
+    question_to_repeat: str | None,
 ) -> str:
     topic = turn.topic or "one of the usual topics"
     match turn.move:
@@ -177,6 +209,8 @@ def move_instruction(
                 f"{learner_name} has not answered yet. Kindly ask the last question "
                 "again in simpler words, maybe with a small example."
             )
+        case Move.REPEAT_QUESTION:
+            return repeat_instruction(learner_name, question_to_repeat)
         case Move.WRAP_UP:
             return (
                 f"Time is almost up. Thank {learner_name}, mention one thing you "
@@ -202,9 +236,12 @@ def build_member_prompt(
     others = [member for member in members if member.id != speaker.id]
     conversation = recent_history(history) or "(nobody has spoken yet)"
     questions = asked_questions(history, {member.name for member in members})
+    instruction = move_instruction(
+        turn, by_id, learner_name, last_question(history, speaker.name)
+    )
     prompt = (
         f"Conversation so far:\n{conversation}\n\n"
-        f"Your turn, {speaker.name}. {move_instruction(turn, by_id, learner_name)} "
+        f"Your turn, {speaker.name}. {instruction} "
         f"{length_instruction(turn)}{repeat_guard(turn, questions)}"
     )
     return MemberPrompt(

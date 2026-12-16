@@ -237,3 +237,55 @@ def test_learner_share_counts_everyone() -> None:
     state.record_learner_turn(8.0)
 
     assert state.learner_share == pytest.approx(0.4)
+
+
+def test_request_to_repeat_goes_back_to_the_member_who_asked() -> None:
+    state = new_state()
+    speak(state, opening_turn(state))
+    state.record_learner_turn(2.0, answered=False)
+
+    turn = turn_after_learner(state, RULES, EARLY, wants_repeat=True)
+
+    assert turn == Turn(ALEX, Move.REPEAT_QUESTION, "Software architecture")
+
+
+def test_request_to_repeat_does_not_count_as_an_answer() -> None:
+    state = new_state()
+    speak(state, opening_turn(state))
+    for _ in range(RULES.learner_turns_per_topic - 1):
+        state.record_learner_turn(5.0)
+    state.record_learner_turn(2.0, answered=False)
+
+    turn = turn_after_learner(state, RULES, EARLY)
+
+    assert state.learner_turns_on_topic == RULES.learner_turns_per_topic - 1
+    assert turn.move != Move.NEW_TOPIC
+
+
+def test_request_to_repeat_is_answered_even_when_the_learner_talked_a_lot() -> None:
+    state = new_state()
+    speak(state, opening_turn(state))
+    state.record_learner_turn(60.0, answered=False)
+
+    turn = turn_after_learner(state, RULES, EARLY, wants_repeat=True)
+
+    assert turn.move == Move.REPEAT_QUESTION
+
+
+def test_wrap_up_comes_before_a_request_to_repeat() -> None:
+    state = new_state()
+    speak(state, opening_turn(state))
+    state.record_learner_turn(2.0, answered=False)
+
+    turn = turn_after_learner(state, RULES, 600, wants_repeat=True)
+
+    assert turn.move == Move.WRAP_UP
+
+
+def test_request_to_repeat_before_anyone_spoke_goes_to_the_first_member() -> None:
+    state = new_state()
+    state.record_learner_turn(2.0, answered=False)
+
+    turn = turn_after_learner(state, RULES, EARLY, wants_repeat=True)
+
+    assert turn.member_id == ALEX

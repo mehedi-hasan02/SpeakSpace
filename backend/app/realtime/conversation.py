@@ -36,6 +36,7 @@ from app.realtime.personas import (
     build_member_prompt,
     delivery_style,
 )
+from app.realtime.repeat_request import is_repeat_request
 from app.realtime.speech_gate import SpeechGate
 from app.realtime.store import ConversationSetup, ConversationStore
 from app.realtime.teacher import SilentTeacher, offset_ms
@@ -193,7 +194,10 @@ class Conversation:
         text = text.strip()
         if not text or self.finished.is_set():
             return
-        self.state.record_learner_turn(max(0.0, stopped_at - started_at))
+        wants_repeat = is_repeat_request(text)
+        self.state.record_learner_turn(
+            max(0.0, stopped_at - started_at), answered=not wants_repeat
+        )
         self.history.append(HistoryLine(self.setup.learner_name, text))
         self.in_background(self.teacher.hear(text, started_at, stopped_at))
         self.in_background(
@@ -206,7 +210,10 @@ class Conversation:
             )
         )
         if not self.state.wrapped_up:
-            self.run_turn(turn_after_learner(self.state, self.rules, self.elapsed()))
+            turn = turn_after_learner(
+                self.state, self.rules, self.elapsed(), wants_repeat
+            )
+            self.run_turn(turn)
 
     def run_turn(self, turn: Turn) -> None:
         self.epoch += 1

@@ -178,3 +178,30 @@ def test_prompt_has_no_question_list_before_any_question() -> None:
     prompt = prompt_for(Turn(ALEX.id, Move.ASK_LEARNER, None), history)
 
     assert "Questions already asked" not in prompt
+
+
+def test_repeat_asks_the_speakers_own_last_question_again() -> None:
+    history = [
+        HistoryLine("Alex", "Welcome! What do you build at work?"),
+        HistoryLine("Sarah", "Nice. Do you enjoy it?"),
+        HistoryLine("Alex", "Good point. Which language do you use most?"),
+        HistoryLine("Rahim", "Can you repeat the question?"),
+    ]
+
+    prompt = prompt_for(Turn(ALEX.id, Move.REPEAT_QUESTION, "AI"), history)
+
+    assert 'Your question was: "Which language do you use most?"' in prompt
+    assert "Do not ask a different question" in prompt
+    assert "Questions already asked" not in prompt
+
+
+def test_repeat_without_an_earlier_question_repeats_the_last_point() -> None:
+    history = [
+        HistoryLine("Sarah", "I think tests save us a lot of time."),
+        HistoryLine("Rahim", "Sorry?"),
+    ]
+
+    prompt = prompt_for(Turn(SARAH.id, Move.REPEAT_QUESTION, "AI"), history)
+
+    assert "Repeat your last point" in prompt
+    assert "Your question was" not in prompt
