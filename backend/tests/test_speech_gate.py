@@ -27,6 +27,38 @@ def gate_for_tests() -> SpeechGate:
     return SpeechGate(cast(Any, None), preroll_seconds=0.3, tail_seconds=0.2)
 
 
+def noisy_frames(count: int) -> list[rtc.AudioFrame]:
+    frames = []
+    for _ in range(count):
+        frame = rtc.AudioFrame.create(
+            sample_rate=16_000, num_channels=1, samples_per_channel=2_000
+        )
+        frame.data[0] = 1_200
+        frames.append(frame)
+    return frames
+
+
+def keepalive_gate() -> SpeechGate:
+    return SpeechGate(
+        cast(Any, None), preroll_seconds=0.3, tail_seconds=0.2, keepalive_seconds=0.5
+    )
+
+
+def send(gate: SpeechGate, frames: list[rtc.AudioFrame]) -> list[rtc.AudioFrame]:
+    return [passed for frame in frames for passed in gate.pass_frame(frame)]
+
+
+def is_silent_copy(sent: rtc.AudioFrame, frames: list[rtc.AudioFrame]) -> bool:
+    model = frames[0]
+    return (
+        all(sent is not frame for frame in frames)
+        and not any(sent.data)
+        and sent.sample_rate == model.sample_rate
+        and sent.num_channels == model.num_channels
+        and sent.samples_per_channel == model.samples_per_channel
+    )
+
+
 def test_silence_is_held_back_and_only_the_latest_moment_is_kept() -> None:
     gate = gate_for_tests()
     frames = make_frames(10)
@@ -87,6 +119,44 @@ def test_gate_counts_heard_and_sent_audio() -> None:
 
     assert round(gate.heard_seconds, 3) == 1.0
     assert round(gate.sent_seconds, 3) == 0.8
+
+
+def test_long_silence_sends_a_short_silent_frame_to_keep_the_stream_open() -> None:
+    gate = keepalive_gate()
+    frames = noisy_frames(8)
+
+    sent = send(gate, frames)
+
+    assert len(sent) == 2
+    assert all(is_silent_copy(frame, frames) for frame in sent)
+
+
+def test_speech_and_its_tail_restart_the_keepalive_count() -> None:
+    gate = keepalive_gate()
+    frames = noisy_frames(10)
+    send(gate, frames[:3])
+    gate.on_speech_start()
+    send(gate, frames[3:4])
+    gate.on_speech_end()
+    send(gate, frames[4:6])
+
+    quiet = send(gate, frames[6:9])
+    keepalive = send(gate, frames[9:])
+
+    assert quiet == []
+    assert len(keepalive) == 1
+    assert is_silent_copy(keepalive[0], frames)
+
+
+def test_keepalive_leaves_the_moment_before_speech_intact() -> None:
+    gate = keepalive_gate()
+    frames = noisy_frames(5)
+    send(gate, frames[:4])
+
+    gate.on_speech_start()
+    sent = send(gate, frames[4:])
+
+    assert positions(sent, frames) == [1, 2, 3, 4]
 
 
 class FakeVADStream:

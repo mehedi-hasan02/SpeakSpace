@@ -10,6 +10,15 @@ logger = logging.getLogger(__name__)
 
 PREROLL_SECONDS = 0.5
 TAIL_SECONDS = 1.0
+KEEPALIVE_SECONDS = 20.0
+
+
+def silent_like(frame: rtc.AudioFrame) -> rtc.AudioFrame:
+    return rtc.AudioFrame.create(
+        sample_rate=frame.sample_rate,
+        num_channels=frame.num_channels,
+        samples_per_channel=frame.samples_per_channel,
+    )
 
 
 class SpeechGate:
@@ -18,12 +27,15 @@ class SpeechGate:
         voice_detector: vad.VAD,
         preroll_seconds: float = PREROLL_SECONDS,
         tail_seconds: float = TAIL_SECONDS,
+        keepalive_seconds: float = KEEPALIVE_SECONDS,
     ) -> None:
         self.voice_detector = voice_detector
         self.preroll_seconds = preroll_seconds
         self.tail_seconds = tail_seconds
+        self.keepalive_seconds = keepalive_seconds
         self.speaking = False
         self.tail_left = 0.0
+        self.unsent_seconds = 0.0
         self.held: deque[rtc.AudioFrame] = deque()
         self.held_seconds = 0.0
         self.heard_seconds = 0.0
@@ -47,7 +59,11 @@ class SpeechGate:
             frames = [frame]
         else:
             self.hold(frame)
-            frames = []
+            self.unsent_seconds += frame.duration
+            keepalive_due = self.unsent_seconds >= self.keepalive_seconds
+            frames = [silent_like(frame)] if keepalive_due else []
+        if frames:
+            self.unsent_seconds = 0.0
         self.sent_seconds += sum(sent.duration for sent in frames)
         return frames
 
