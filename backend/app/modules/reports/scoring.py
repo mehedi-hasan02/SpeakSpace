@@ -21,6 +21,12 @@ SPEED_WEIGHT = 0.5
 TURN_LENGTH_WEIGHT = 0.3
 REPLY_DELAY_WEIGHT = 0.2
 
+SCORE_BANDS = """  90-100: near-native, almost no errors.
+  75-89: good, occasional errors that never block meaning.
+  60-74: adequate, noticeable errors, meaning stays clear.
+  40-59: frequent errors, meaning sometimes unclear.
+  0-39: hard to follow."""
+
 NOT_ENOUGH_SPEECH = "Not enough English speech in this session to score this fairly."
 
 

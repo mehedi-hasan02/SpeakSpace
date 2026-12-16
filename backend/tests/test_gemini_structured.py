@@ -64,6 +64,26 @@ async def test_request_asks_for_json_matching_the_schema() -> None:
     }
 
 
+async def test_text_only_request_has_no_audio() -> None:
+    fake = FakeGenerate(body=answer("{}"))
+
+    await fake.model().generate_json("Be a teacher.", "Transcript", SCHEMA)
+
+    assert fake.requests[0]["contents"][0]["parts"] == [{"text": "Transcript"}]
+
+
+async def test_audio_is_sent_inline_as_wav_after_the_prompt() -> None:
+    fake = FakeGenerate(body=answer("{}"))
+
+    await fake.model().generate_json("Listen.", "Recording", SCHEMA, audio=b"RIFF")
+
+    parts = fake.requests[0]["contents"][0]["parts"]
+    assert parts == [
+        {"text": "Recording"},
+        {"inlineData": {"mimeType": "audio/wav", "data": "UklGRg=="}},
+    ]
+
+
 async def test_text_that_is_not_json_is_a_format_error() -> None:
     fake = FakeGenerate(body=answer("Sure! Here is the report."))
 

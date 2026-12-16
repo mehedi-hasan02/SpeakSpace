@@ -5,6 +5,7 @@ from app.integrations.llm.base import JSONModel
 from app.modules.reports.metrics import FluencyMetrics, TimedLine, fluency_metrics
 from app.modules.reports.scoring import (
     JUDGED_SKILLS,
+    SCORE_BANDS,
     Skill,
     SkillResult,
     clean_text,
@@ -16,7 +17,7 @@ from app.modules.reports.scoring import (
 
 MAX_LIST_ITEMS = 3
 
-SYSTEM_PROMPT = """You are a strict English speaking examiner, as in an IELTS \
+SYSTEM_PROMPT = f"""You are a strict English speaking examiner, as in an IELTS \
 speaking test.
 You read the transcript of a group voice conversation between a LEARNER and AI \
 community members, and you assess only the LEARNER's English.
@@ -36,11 +37,7 @@ examples and give the English way to say them.
 - Every quote must be copied word for word from a LEARNER line.
 - Score each skill from 0 to 100 on an absolute scale, not relative to the \
 learner's level:
-  90-100: near-native, almost no errors.
-  75-89: good, occasional errors that never block meaning.
-  60-74: adequate, noticeable errors, meaning stays clear.
-  40-59: frequent errors, meaning sometimes unclear.
-  0-39: hard to follow.
+{SCORE_BANDS}
 - If the learner's lines do not show enough of a skill to judge it fairly, \
 give that skill a null score. Never guess.
 - Keep each summary to one or two plain sentences addressed to the learner as "you".

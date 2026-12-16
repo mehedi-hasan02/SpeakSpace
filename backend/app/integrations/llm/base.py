@@ -29,3 +29,16 @@ class JSONModel(Protocol):
     async def generate_json(
         self, system: str, prompt: str, schema: dict[str, Any]
     ) -> dict[str, Any]: ...
+
+
+class AudioJSONModel(Protocol):
+    model: str
+    usage: TokenUsage
+
+    async def generate_json(
+        self,
+        system: str,
+        prompt: str,
+        schema: dict[str, Any],
+        audio: bytes | None = None,
+    ) -> dict[str, Any]: ...
