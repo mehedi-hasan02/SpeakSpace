@@ -30,6 +30,8 @@ STEADY_LEARNER = FluencyMetrics(
     filler_count=2,
     fillers_per_100_words=1.7,
     lexical_diversity=0.8,
+    non_english_words=0,
+    english_share=1.0,
 )
 
 LEARNER_TEXT = "I has worked on the payment service. We was using Postgres!"

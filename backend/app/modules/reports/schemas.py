@@ -37,6 +37,8 @@ class MetricsResponse(BaseModel):
     filler_count: int
     fillers_per_100_words: float | None
     lexical_diversity: float | None
+    non_english_words: int = 0
+    english_share: float | None = None
 
 
 class ScoresResponse(BaseModel):

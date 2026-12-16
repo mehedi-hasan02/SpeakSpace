@@ -70,6 +70,21 @@ def test_fluency_metrics_for_a_short_conversation() -> None:
     assert metrics.filler_count == 1
     assert metrics.fillers_per_100_words == 9.1
     assert metrics.lexical_diversity is None
+    assert metrics.non_english_words == 0
+    assert metrics.english_share == 1.0
+
+
+def test_bangla_words_count_against_the_english_share() -> None:
+    learner = [
+        line(0, 4_000, "I like my job because আমি জানি না I work with computers."),
+        line(5_000, 6_000, "আচ্ছা এখন বলবো।"),
+    ]
+
+    metrics = fluency_metrics(learner, [])
+
+    assert metrics.learner_words == 9
+    assert metrics.non_english_words == 6
+    assert metrics.english_share == 0.6
 
 
 def test_fluency_metrics_without_learner_speech() -> None:
@@ -82,3 +97,4 @@ def test_fluency_metrics_without_learner_speech() -> None:
     assert metrics.median_reply_delay_seconds is None
     assert metrics.learner_talk_share == 0.0
     assert metrics.fillers_per_100_words is None
+    assert metrics.english_share is None

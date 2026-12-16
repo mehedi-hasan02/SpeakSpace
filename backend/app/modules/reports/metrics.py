@@ -2,7 +2,7 @@ from dataclasses import asdict, dataclass
 from statistics import mean, median
 from typing import Any
 
-from app.core.words import words_in
+from app.core.words import non_english_words_in, words_in
 
 SHORT_TURN_WORDS = 3
 MAX_REPLY_DELAY_MS = 15_000
@@ -34,6 +34,8 @@ class FluencyMetrics:
     filler_count: int
     fillers_per_100_words: float | None
     lexical_diversity: float | None
+    non_english_words: int
+    english_share: float | None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -91,6 +93,7 @@ def fluency_metrics(
     learner_ms = sum(turn.duration_ms for turn in learner_turns)
     member_ms = sum(line.duration_ms for line in member_lines)
     filler_count = sum(1 for word in all_words if word in FILLERS)
+    non_english_count = sum(len(non_english_words_in(t.text)) for t in learner_turns)
     delays = reply_delays_ms(learner_turns, member_lines)
     turn_count = len(learner_turns)
 
@@ -111,4 +114,6 @@ def fluency_metrics(
         filler_count=filler_count,
         fillers_per_100_words=ratio(filler_count * 100, word_count, digits=1),
         lexical_diversity=moving_type_token_ratio(all_words),
+        non_english_words=non_english_count,
+        english_share=ratio(word_count, word_count + non_english_count),
     )
