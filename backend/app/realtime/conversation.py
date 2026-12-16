@@ -81,11 +81,14 @@ def heard_line(
 
 
 async def collect_text(
-    stream: AsyncIterator[str], parts: list[str]
+    stream: AsyncIterator[str], parts: list[str], speaker_name: str
 ) -> AsyncIterator[str]:
-    async for chunk in stream:
-        parts.append(chunk)
-        yield chunk
+    try:
+        async for chunk in stream:
+            parts.append(chunk)
+            yield chunk
+    except Exception as error:
+        logger.warning("%s could not speak: %s", speaker_name, error)
 
 
 class VoiceSwitcher(Protocol):
@@ -261,7 +264,7 @@ class Conversation:
         stream = self.llm.stream(
             member_prompt.system, member_prompt.prompt, member_prompt.max_tokens
         )
-        handle = self.session.say(collect_text(stream, parts))
+        handle = self.session.say(collect_text(stream, parts, member.name))
         self.yielding_handle = handle if yields_to_learner else None
         try:
             await handle

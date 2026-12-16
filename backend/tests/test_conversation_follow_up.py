@@ -5,7 +5,10 @@ from collections.abc import AsyncIterator, Callable, Generator
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
+
 from app.core.enums import EnglishLevel
+from app.integrations.gemini.api import GeminiError
 from app.integrations.llm.base import TokenUsage
 from app.realtime.conversation import Conversation
 from app.realtime.orchestrator import Move, Turn
@@ -92,9 +95,8 @@ class FakeSession:
     async def play(
         self, text: AsyncIterator[str], handle: FakeHandle, index: int
     ) -> None:
-        async for _ in text:
-            pass
-        if not handle.interrupted:
+        chunks = [chunk async for chunk in text]
+        if chunks and not handle.interrupted:
             self.emit(
                 "agent_state_changed", event(old_state="thinking", new_state="speaking")
             )
@@ -110,8 +112,11 @@ class FakeSession:
 class FakeLLM:
     model = "fake"
 
-    def __init__(self, on_prompt: Hook | None = None) -> None:
+    def __init__(
+        self, on_prompt: Hook | None = None, failing: frozenset[int] = frozenset()
+    ) -> None:
         self.on_prompt = on_prompt
+        self.failing = failing
         self.usage = TokenUsage()
         self.prompts: list[str] = []
 
@@ -123,6 +128,8 @@ class FakeLLM:
         if self.on_prompt is not None:
             self.on_prompt(index)
         await asyncio.sleep(0)
+        if index in self.failing:
+            raise GeminiError(503, "This model is currently experiencing high demand.")
         yield f"Line {index}."
 
 
@@ -166,11 +173,16 @@ def conversation_for(session: FakeSession, llm: FakeLLM) -> Conversation:
 
 async def run_hand_over(session: FakeSession, llm: FakeLLM) -> Conversation:
     conversation = conversation_for(session, llm)
+    await hand_over(conversation, session)
+    return conversation
+
+
+async def hand_over(conversation: Conversation, session: FakeSession) -> None:
     conversation.run_turn(HAND_OVER)
     assert conversation.turn_task is not None
-    await conversation.turn_task
-    await asyncio.gather(*session.tasks)
-    return conversation
+    async with asyncio.timeout(2):
+        await conversation.turn_task
+        await asyncio.gather(*session.tasks)
 
 
 def member_lines(conversation: Conversation) -> list[str]:
@@ -228,3 +240,27 @@ async def test_first_line_does_not_give_way_before_its_audio() -> None:
 
     assert not session.handles[0].interrupted
     assert member_lines(conversation) == ["Sarah"]
+
+
+async def test_failed_line_ends_the_turn_quietly(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = FakeSession()
+    llm = FakeLLM(failing=frozenset({0}))
+
+    conversation = await run_hand_over(session, llm)
+
+    assert member_lines(conversation) == []
+    assert len(llm.prompts) == 1
+    assert not conversation.is_busy()
+    assert "Sarah could not speak: Gemini returned 503" in caplog.text
+
+
+async def test_next_turn_speaks_after_a_failed_line() -> None:
+    session = FakeSession()
+    llm = FakeLLM(failing=frozenset({0}))
+    conversation = await run_hand_over(session, llm)
+
+    await hand_over(conversation, session)
+
+    assert member_lines(conversation) == ["Sarah", "Alex"]
