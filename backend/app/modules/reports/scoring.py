@@ -14,11 +14,13 @@ MIN_FLUENCY_SPEAKING_SECONDS = 20.0
 SPEED_POINTS = ((40.0, 10.0), (70.0, 40.0), (100.0, 75.0), (130.0, 100.0))
 TURN_LENGTH_POINTS = ((2.0, 10.0), (5.0, 40.0), (10.0, 75.0), (15.0, 100.0))
 REPLY_DELAY_POINTS = ((1.0, 100.0), (2.0, 85.0), (4.0, 50.0), (8.0, 10.0))
+FILLER_PENALTY_POINTS = ((2.0, 0.0), (5.0, 10.0), (10.0, 25.0), (20.0, 40.0))
+NON_ENGLISH_PENALTY_POINTS = ((0.0, 0.0), (0.05, 10.0), (0.2, 35.0), (0.5, 60.0))
 SPEED_WEIGHT = 0.5
 TURN_LENGTH_WEIGHT = 0.3
 REPLY_DELAY_WEIGHT = 0.2
 
-NOT_ENOUGH_SPEECH = "Not enough speech in this session to score this fairly."
+NOT_ENOUGH_SPEECH = "Not enough English speech in this session to score this fairly."
 
 
 class Skill(StrEnum):
@@ -106,7 +108,21 @@ def fluency_score(metrics: FluencyMetrics) -> int | None:
             )
         )
     total_weight = sum(weight for _, weight in parts)
-    return round(sum(score * weight for score, weight in parts) / total_weight)
+    pace_score = sum(score * weight for score, weight in parts) / total_weight
+    return round(max(0.0, pace_score - fluency_penalty(metrics)))
+
+
+def non_english_share(metrics: FluencyMetrics) -> float:
+    if metrics.english_share is None:
+        return 0.0
+    return 1.0 - metrics.english_share
+
+
+def fluency_penalty(metrics: FluencyMetrics) -> float:
+    fillers = metrics.fillers_per_100_words or 0.0
+    return interpolate(FILLER_PENALTY_POINTS, fillers) + interpolate(
+        NON_ENGLISH_PENALTY_POINTS, non_english_share(metrics)
+    )
 
 
 def fluency_summary(metrics: FluencyMetrics) -> str:
@@ -122,6 +138,15 @@ def fluency_summary(metrics: FluencyMetrics) -> str:
         sentences.append(
             f"You usually started answering {metrics.median_reply_delay_seconds:.1f} "
             "seconds after a member finished."
+        )
+    if metrics.filler_count:
+        sentences.append(
+            f"You used {metrics.filler_count} filler sounds such as um and uh, "
+            f"about {metrics.fillers_per_100_words:.0f} per 100 words."
+        )
+    if metrics.non_english_words:
+        sentences.append(
+            f"About {non_english_share(metrics):.0%} of your words were not English."
         )
     return " ".join(sentences)
 

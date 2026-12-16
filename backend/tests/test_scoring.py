@@ -95,10 +95,61 @@ def test_fluency_score_without_reply_delays_uses_speed_and_turn_length() -> None
     assert fluency_score(no_delays) == 84
 
 
-def test_fillers_do_not_change_the_fluency_score() -> None:
-    many_fillers = replace(STEADY_LEARNER, filler_count=30, fillers_per_100_words=25)
+def test_a_few_fillers_cost_nothing() -> None:
+    few_fillers = replace(STEADY_LEARNER, filler_count=2, fillers_per_100_words=2.0)
 
-    assert fluency_score(many_fillers) == fluency_score(STEADY_LEARNER)
+    assert fluency_score(few_fillers) == 100
+
+
+@pytest.mark.parametrize(
+    ("per_100_words", "expected"), [(5.0, 90), (10.0, 75), (25.0, 60)]
+)
+def test_frequent_fillers_lower_the_fluency_score(
+    per_100_words: float, expected: int
+) -> None:
+    fillers = replace(
+        STEADY_LEARNER, filler_count=20, fillers_per_100_words=per_100_words
+    )
+
+    assert fluency_score(fillers) == expected
+
+
+@pytest.mark.parametrize(("english_share", "expected"), [(0.95, 90), (0.8, 65)])
+def test_non_english_speech_lowers_the_fluency_score(
+    english_share: float, expected: int
+) -> None:
+    mixed = replace(STEADY_LEARNER, non_english_words=10, english_share=english_share)
+
+    assert fluency_score(mixed) == expected
+
+
+def test_fluency_score_never_goes_below_zero() -> None:
+    poor = replace(
+        STEADY_LEARNER,
+        words_per_minute=40.0,
+        mean_words_per_turn=2.0,
+        median_reply_delay_seconds=8.0,
+        fillers_per_100_words=30.0,
+        english_share=0.4,
+    )
+
+    assert fluency_score(poor) == 0
+
+
+def test_fluency_summary_names_fillers_and_non_english_words() -> None:
+    mixed = replace(
+        STEADY_LEARNER,
+        filler_count=12,
+        fillers_per_100_words=10.0,
+        non_english_words=30,
+        english_share=0.8,
+    )
+
+    summary = fluency_result(mixed).summary
+
+    assert "12 filler sounds" in summary
+    assert "10 per 100 words" in summary
+    assert "20% of your words were not English" in summary
 
 
 def test_fluency_summary_states_the_measured_numbers() -> None:
@@ -107,6 +158,7 @@ def test_fluency_summary_states_the_measured_numbers() -> None:
     assert "60 seconds in 8 turns" in summary
     assert "130 words per minute" in summary
     assert "1.0 seconds" in summary
+    assert "not English" not in summary
 
 
 @pytest.mark.parametrize(
